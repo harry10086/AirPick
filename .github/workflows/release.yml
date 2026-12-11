@@ -105,8 +105,8 @@ jobs:
         id: unsigned-artifact
         uses: actions/upload-artifact@v7
         with:
-          name: airsnip-unsigned
-          path: target/release/airsnip.exe
+          name: AirPick-unsigned
+          path: target/release/AirPick.exe
           archive: false
           if-no-files-found: error
           retention-days: 1
@@ -129,10 +129,10 @@ jobs:
         if: steps.secrets-check.outputs.has_signpath == 'true'
         shell: pwsh
         run: |
-          $signed = Get-ChildItem -Path signed -Filter 'airsnip.exe' -Recurse | Select-Object -First 1
-          if (-not $signed) { throw "SignPath 输出目录里找不到 airsnip.exe" }
-          Copy-Item $signed.FullName target/release/airsnip.exe -Force
-          $sig = Get-AuthenticodeSignature target/release/airsnip.exe
+          $signed = Get-ChildItem -Path signed -Filter 'AirPick.exe' -Recurse | Select-Object -First 1
+          if (-not $signed) { throw "SignPath 输出目录里找不到 AirPick.exe" }
+          Copy-Item $signed.FullName target/release/AirPick.exe -Force
+          $sig = Get-AuthenticodeSignature target/release/AirPick.exe
           if (-not $sig.SignerCertificate) { throw "exe 仍是未签名状态（SignPath 返回的是原文件？）" }
           Write-Host "签名者：$($sig.SignerCertificate.Subject)"
           Write-Host "证书状态：$($sig.Status)（测试证书未受信任时不是 Valid，属正常）"
@@ -169,8 +169,8 @@ jobs:
           $tag = "v$ver"
           $notes = "docs/release-notes/$tag.md"
           if (-not (Test-Path $notes)) { $notes = "CHANGELOG.md" }
-          $zip = "dist/airsnip-v$ver-win-x64.zip"
-          $updExe = "dist/airsnip-v$ver-win-x64.exe"
+          $zip = "dist/AirPick-v$ver-win-x64.zip"
+          $updExe = "dist/AirPick-v$ver-win-x64.exe"
           $manifest = "dist/latest.json"
           foreach ($f in @($notes, $zip, $updExe)) {
             if (-not (Test-Path $f)) { throw "缺少 $f" }
@@ -186,15 +186,12 @@ jobs:
 
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
-            Write-Host "Release $tag 已存在，覆盖资产"
-            gh release upload $tag @assets --clobber
-            gh release edit $tag --notes-file $notes
+            Write-Host "Release $tag 已存在，删除旧 Release 后重新创建（清理旧名资产）"
+            gh release delete $tag --yes
           }
-          else {
-            $createArgs = @('release', 'create', $tag, '--title', "AirPick $tag", '--notes-file', $notes, '--verify-tag')
-            if ($isPre) { $createArgs += '--prerelease' }
-            gh @createArgs @assets
-          }
+          $createArgs = @('release', 'create', $tag, '--title', "AirPick $tag", '--notes-file', $notes, '--verify-tag')
+          if ($isPre) { $createArgs += '--prerelease' }
+          gh @createArgs @assets
           if ($LASTEXITCODE -ne 0) { throw "Release 发布失败" }
 
           Write-Host ""

@@ -1,4 +1,4 @@
-# 打包发布（M5）：构建 release → 校验图标/体积 → 输出 dist\airsnip-v{版本}-win-x64.zip
+﻿# 打包发布（M5）：构建 release → 校验图标/体积 → 输出 dist\airsnip-v{版本}-win-x64.zip
 # 用法：pwsh -File scripts/package.ps1                    # 完整构建 + 打包
 #       pwsh -File scripts/package.ps1 -SkipBuild        # 复用已有 release 产物
 #       pwsh -File scripts/package.ps1 -Suffix 20261113  # 加后缀区分测试包（不影响版本号）
@@ -83,7 +83,7 @@ Set-Location $root
 $m = Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1
 if (-not $m) { throw "无法从 Cargo.toml 读取版本号" }
 $ver = $m.Matches[0].Groups[1].Value
-$name = "airsnip-v$ver-win-x64"
+$name = "AirPick-v$ver-win-x64"
 # 测试包用后缀区分（issue 验证包）：版本号仍是当前 Cargo.toml 的，不会被自动更新覆盖
 if ($Suffix) { $name = "$name-$Suffix" }
 Write-Host "版本：$ver"
@@ -94,7 +94,7 @@ if (-not $SkipBuild) {
     if ($LASTEXITCODE -ne 0) { throw "cargo build --release 失败" }
 }
 
-$exe = Join-Path $root "target\release\airsnip.exe"
+$exe = Join-Path $root "target\release\AirPick.exe"
 if (-not (Test-Path $exe)) { throw "找不到 $exe" }
 
 # 体积红线（PRD：≤5 MB）

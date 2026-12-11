@@ -1,4 +1,4 @@
-# 生成并签名自动更新清单 latest.json（SYS-7）
+﻿# 生成并签名自动更新清单 latest.json（SYS-7）
 # 用法：pwsh -File scripts/gen-latest-json.ps1 -Notes "本次更新说明"
 #       先跑 scripts/package.ps1 产出 dist\airsnip-v{版本}-win-x64.exe
 #
@@ -12,7 +12,7 @@ Set-Location $root
 $m = Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1
 if (-not $m) { throw "无法从 Cargo.toml 读取版本号" }
 $ver = $m.Matches[0].Groups[1].Value
-$asset = "airsnip-v$ver-win-x64.exe"
+$asset = "AirPick-v$ver-win-x64.exe"
 $exe = Join-Path $root "dist\$asset"
 if (-not (Test-Path $exe)) { throw "找不到 $exe，请先运行 scripts/package.ps1" }
 
