@@ -30,7 +30,7 @@ pub use palette::{
     DEFAULT_COLORS, GRADIENT_SWATCH, SOLID_COUNT, SWATCH_COUNT, color_index_store, color_index_take, colors_store,
     colors_take,
 };
-pub use style::Style;
+pub use style::{ArrowHead, ArrowTail, Style};
 pub use tool::{
     DEFAULT_BLUR_RADIUS, DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE, DEFAULT_LINE_WIDTH, DEFAULT_NUMBER_FONT_SIZE,
     FONT_SIZE_RANGE, Mode, Tool,
@@ -39,6 +39,16 @@ pub use transform::{ArrowEnd, scale_factors, snap_direction, square_corner};
 pub use water::{ALPHA_RANGE, ALPHA_STEP, DEFAULT_ALPHA, WaterContent, WaterKind};
 
 use std::sync::Arc;
+
+/// 共享像素图包装（供 `Kind::Sticker` 拼图/贴图对象使用；按指针判等，历史快照零拷贝）。
+#[derive(Clone, Debug)]
+pub struct SharedPixmap(pub Arc<tiny_skia::Pixmap>);
+
+impl PartialEq for SharedPixmap {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
 
 /// 坐标点。
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -165,6 +175,15 @@ pub enum Kind {
         shift: Point,
         content: Arc<WaterContent>,
     },
+    /// STUDIO-2 方块马赛克：按 `block` 像素网格对区域内像素取均值填充。
+    Pixelate {
+        a: Point,
+        b: Point,
+        block: f32,
+        corner: f32,
+    },
+    /// STUDIO-2 粘贴/插入的子图图层：可自由拖动与 8 向缩放的位图对象（拼图/对比图）。
+    Sticker { a: Point, b: Point, image: SharedPixmap },
 }
 
 /// 水印内容（EDT-23）：文字或图片。定义在 `editor::water`，此处转出。
@@ -193,7 +212,9 @@ impl Kind {
             | Kind::Line { .. }
             | Kind::Ellipse { .. }
             | Kind::Freehand { .. }
-            | Kind::Watermark { .. } => None,
+            | Kind::Watermark { .. }
+            | Kind::Pixelate { .. }
+            | Kind::Sticker { .. } => None,
         }
     }
 
@@ -231,10 +252,12 @@ impl Kind {
                 let (x0, y0, x1, y1) = curve::hull_bounds(*from, *c1, *c2, *to);
                 Bounds::around(x0, y0, x1, y1, pad)
             }
-            // 区域类（高亮/模糊/聚光）：整块都是绘制内容，外扩 1px 保证脏区取整
-            Kind::Highlight { a, b, .. } | Kind::Blur { a, b, .. } | Kind::Glow { a, b, .. } => {
-                Bounds::around(a.x.min(b.x), a.y.min(b.y), a.x.max(b.x), a.y.max(b.y), 1.0)
-            }
+            // 区域类（高亮/模糊/聚光/马赛克/子图）：整块都是绘制内容，外扩 1px 保证脏区取整
+            Kind::Highlight { a, b, .. }
+            | Kind::Blur { a, b, .. }
+            | Kind::Glow { a, b, .. }
+            | Kind::Pixelate { a, b, .. }
+            | Kind::Sticker { a, b, .. } => Bounds::around(a.x.min(b.x), a.y.min(b.y), a.x.max(b.x), a.y.max(b.y), 1.0),
             // EDT-12 序号标记：徽标圆与引线箭头的并集（几何见 `number`）
             Kind::Number {
                 center, tip, radius, ..

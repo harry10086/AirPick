@@ -5,7 +5,6 @@
 use tiny_skia::{Pixmap, Rect, Transform};
 
 use crate::editor::Point;
-use crate::i18n::SettingsKey as K;
 use crate::overlay::geometry::SelRect;
 use crate::overlay::shape::{paint_of, rounded_rect};
 use crate::render::text as dwrite;
@@ -13,18 +12,33 @@ use crate::render::text as dwrite;
 use super::Panel;
 use super::controls::{Item, Layout, NAV_W, RowId, RowKind, Section};
 
-/// 绘制整个面板：背景 → 页签容器 → 导航栏 → 节标题 → 内容行。
+/// 绘制整个面板：双色调底面 → 卡片容器 → 页签容器 → 导航栏 → 节标题 → 内容行。
 pub(super) fn render(pixmap: &mut Pixmap, panel: &Panel, layout: &Layout) {
     let p = panel.palette;
-    pixmap.fill(tiny_skia::Color::from_rgba8(p.bg[0], p.bg[1], p.bg[2], 255));
+    let s = panel.scale;
+    let dark = p.bg[0] < 128;
+    let canvas_bg = if dark { [30, 31, 35, 255] } else { [247, 248, 250, 255] };
+    let nav_bg = if dark { [24, 25, 28, 255] } else { [239, 241, 245, 255] };
+    let nav_w = (NAV_W as f32 * s) as f32;
+    pixmap.fill(tiny_skia::Color::from_rgba8(
+        canvas_bg[0],
+        canvas_bg[1],
+        canvas_bg[2],
+        255,
+    ));
+    if let Some(nr) = Rect::from_xywh(0.0, 0.0, nav_w, layout.height as f32) {
+        pixmap.fill_rect(nr, &paint_of(nav_bg), Transform::identity(), None);
+    }
+    // 内容卡片容器（通用 / 外观 / 保存 / 关于页）：白/深灰圆角卡片 + 行间细分割线
+    draw_section_cards(pixmap, panel, layout, dark);
     // 快捷键页子页签的容器（ADR 0041）：**必须先于** `Tab` 项画，否则这层不透明的
     // 底会把页签文字盖掉（曾经就错在这里：标签看不见）。
     if let Some(bar) = layout.tab_bar {
         rounded_rect(
             pixmap,
             bar,
-            (8.0 * panel.scale) as f32,
-            [p.bg[0], p.bg[1], p.bg[2], 255],
+            (8.0 * s) as f32,
+            if dark { [40, 42, 46, 255] } else { [255, 255, 255, 255] },
             Some(p.border),
         );
     }
@@ -50,8 +64,6 @@ pub(super) fn render(pixmap: &mut Pixmap, panel: &Panel, layout: &Layout) {
     super::savepage::draw_list(pixmap, panel, layout);
     // 「工具栏」页脚注（文件组全隐时的提醒，EDT-16 R7）
     super::toolbar_page::draw_hint(pixmap, panel, layout);
-    // 关于页底部退款提示条（SYS-8 后续）
-    super::footer::draw(pixmap, panel, layout);
     // 导航与内容分隔线
     let h = layout.height;
     let nav_w = (NAV_W as f32 * panel.scale) as f32;
@@ -62,55 +74,161 @@ pub(super) fn render(pixmap: &mut Pixmap, panel: &Panel, layout: &Layout) {
     super::copyinfo::draw_toast(pixmap, panel, layout.height);
 }
 
-/// 左侧导航项：选中项左侧竖条 + 强调底色。
+/// 左侧导航项：圆角胶囊高亮 + 内部圆角强调指示条（Win11 Fluent 风格）。
 fn draw_nav_item(pixmap: &mut Pixmap, panel: &Panel, sec: Section, idx: usize) {
     let p = panel.palette;
     let s = panel.scale;
     let h = (super::controls::NAV_H as f32 * s) as i32;
+    let nw = (super::controls::NAV_W as f32 * s) as i32;
     let rect = SelRect {
         x: 0,
         y: idx as i32 * h,
-        w: (super::controls::NAV_W as f32 * s) as i32,
+        w: nw,
         h,
     };
     let selected = panel.section == sec;
     let hovered = panel.nav_hover == Some(sec);
+    let mx = (8.0 * s) as i32;
+    let my = (3.0 * s) as i32;
+    let pill = SelRect {
+        x: mx,
+        y: rect.y + my,
+        w: (nw - mx * 2).max(1),
+        h: (h - my * 2).max(1),
+    };
     if selected {
-        pixmap.fill_rect(
-            Rect::from_ltrb(
-                rect.x as f32,
-                rect.y as f32,
-                (rect.x + rect.w) as f32,
-                (rect.y + rect.h) as f32,
-            )
-            .unwrap(),
-            &paint_of(p.accent_soft),
-            Transform::identity(),
-            None,
-        );
-        // 左侧选中竖条
-        if let Some(bar) = Rect::from_xywh(0.0, rect.y as f32, 3.0, rect.h as f32) {
-            pixmap.fill_rect(bar, &paint_of(p.accent), Transform::identity(), None);
-        }
+        rounded_rect(pixmap, pill, 6.0 * s, p.accent_soft, None);
+        let bar_h = (16.0 * s).round() as i32;
+        let bar = SelRect {
+            x: pill.x + (2.0 * s) as i32,
+            y: pill.y + (pill.h - bar_h) / 2,
+            w: (3.0 * s).max(2.0) as i32,
+            h: bar_h,
+        };
+        rounded_rect(pixmap, bar, 1.5 * s, p.accent, None);
     } else if hovered {
-        pixmap.fill_rect(
-            Rect::from_ltrb(
-                rect.x as f32,
-                rect.y as f32,
-                (rect.x + rect.w) as f32,
-                (rect.y + rect.h) as f32,
-            )
-            .unwrap(),
-            &paint_of(p.row_hover),
-            Transform::identity(),
-            None,
-        );
+        rounded_rect(pixmap, pill, 6.0 * s, p.row_hover, None);
     }
-    let size = 16.0 * s;
+    let size = 14.0 * s;
     let color = if selected { p.accent } else { p.text };
-    let x = super::controls::PAD as f32 * 0.7 * s;
+    let x = pill.x as f32 + 12.0 * s;
     let y = rect.y as f32 + (rect.h as f32 - size * 1.2) / 2.0;
     draw_text(pixmap, x, y, sec.title(), size, color);
+}
+
+/// 为通用 / 外观 / 保存 / 关于 / 工具栏 / 快捷键页绘制 Win11 风格圆角卡片容器。
+fn draw_section_cards(pixmap: &mut Pixmap, panel: &Panel, layout: &Layout, dark: bool) {
+    let p = panel.palette;
+    let s = panel.scale;
+    let card_bg = if dark { [41, 43, 47, 255] } else { [255, 255, 255, 255] };
+    let pad = (super::controls::PAD as f32 * s) as i32;
+    let cx = (super::controls::NAV_W as f32 * s) as i32 + (pad / 2);
+    let cw = (super::controls::W as f32 * s) as i32 - cx - (pad / 2);
+
+    if panel.section == Section::Toolbar {
+        // 每组一张独立圆角卡片（工具 / 颜色 / 编辑 / 输出 / 文件），彻底告别满屏散落开关
+        let mut group_top: Option<i32> = None;
+        let mut group_bot = 0i32;
+        let flush = |pixmap: &mut Pixmap, top: i32, bot: i32| {
+            let cy = top;
+            let ch = (bot - top).max(1) + (2.0 * s) as i32;
+            rounded_rect(
+                pixmap,
+                SelRect {
+                    x: cx,
+                    y: cy,
+                    w: cw,
+                    h: ch,
+                },
+                7.0 * s,
+                card_bg,
+                Some(p.border),
+            );
+        };
+        for it in &layout.items {
+            let Item::Row(r) = it else { continue };
+            if r.kind == RowKind::Group {
+                if let Some(top) = group_top {
+                    flush(pixmap, top, group_bot);
+                }
+                group_top = Some(r.rect.y);
+                group_bot = r.rect.y + r.rect.h;
+            } else {
+                group_bot = group_bot.max(r.rect.y + r.rect.h);
+            }
+        }
+        if let Some(top) = group_top {
+            flush(pixmap, top, group_bot);
+        }
+        return;
+    }
+
+    if panel.section == Section::Hotkeys {
+        let keys: Vec<&super::controls::Row> = layout
+            .items
+            .iter()
+            .filter_map(|it| match it {
+                Item::Row(r) if r.kind == RowKind::KeyCap => Some(r),
+                _ => None,
+            })
+            .collect();
+        if let (Some(first), Some(last)) = (keys.first(), keys.last()) {
+            let cy = first.rect.y;
+            let ch = (last.rect.y + last.rect.h) - first.rect.y + (2.0 * s) as i32;
+            rounded_rect(
+                pixmap,
+                SelRect {
+                    x: cx,
+                    y: cy,
+                    w: cw,
+                    h: ch,
+                },
+                8.0 * s,
+                card_bg,
+                Some(p.border),
+            );
+        }
+        return;
+    }
+
+    let rows: Vec<&super::controls::Row> = layout
+        .items
+        .iter()
+        .filter_map(|it| match it {
+            Item::Row(r) if r.kind != RowKind::Readonly || r.id == RowId::QuickDir || r.id == RowId::QuickPreview => {
+                Some(r)
+            }
+            _ => None,
+        })
+        .collect();
+    if rows.is_empty() {
+        return;
+    }
+    let first = rows[0];
+    let last = rows[rows.len() - 1];
+    let cy = first.rect.y;
+    let ch = (last.rect.y + last.rect.h) - first.rect.y + (2.0 * s) as i32;
+    rounded_rect(
+        pixmap,
+        SelRect {
+            x: cx,
+            y: cy,
+            w: cw,
+            h: ch,
+        },
+        8.0 * s,
+        card_bg,
+        Some(p.border),
+    );
+    // 行间柔和分割线
+    let div_x = cx + (12.0 * s) as i32;
+    let div_w = (cw - (24.0 * s) as i32).max(1);
+    for r in &rows[..rows.len() - 1] {
+        let ly = (r.rect.y + r.rect.h) as f32;
+        if let Some(line) = Rect::from_xywh(div_x as f32, ly, div_w as f32, 1.0) {
+            pixmap.fill_rect(line, &paint_of(p.divider), Transform::identity(), None);
+        }
+    }
 }
 
 /// 快捷键页的子页签（ADR 0041）：分段控件——未选中透明（只靠外框让人知道这排可点），
@@ -151,9 +269,9 @@ fn draw_tab(pixmap: &mut Pixmap, panel: &Panel, tab: &super::controls::Tab) {
 fn draw_content_header(pixmap: &mut Pixmap, panel: &Panel) {
     let p = panel.palette;
     let s = panel.scale;
-    let size = 20.0 * s;
+    let size = 18.0 * s;
     let x = (super::controls::NAV_W as f32 + super::controls::PAD as f32) * s;
-    draw_text(pixmap, x, (12.0 * s).max(4.0), panel.section.title(), size, p.text);
+    draw_text(pixmap, x, (10.0 * s).max(4.0), panel.section.title(), size, p.text);
 }
 
 /// 绘制一行：悬停底色 + 标签 + 右侧控件。
@@ -161,13 +279,17 @@ fn draw_row(pixmap: &mut Pixmap, panel: &Panel, row: &super::controls::Row, idx:
     let p = panel.palette;
     let s = panel.scale;
     let hovered = panel.hover == Some(idx);
+    if matches!(row.id, RowId::Toolbar(_)) {
+        super::toolbar_page::draw_slot_chip(pixmap, panel, row, hovered);
+        return;
+    }
     // 悬停底色：圆角矩形，比内容外扩 `HOVER_PAD`，四周留出余量（不再紧贴控件）。
     // 按钮行不高亮整行（否则是一条长条），改由按钮自身高亮（见 `link::draw_button`）；
     // 「关于」行亦然——整行只有一个「我要反馈」按钮可点。
     if hovered && !matches!(row.kind, RowKind::Button | RowKind::About) {
         rounded_rect(pixmap, row.hover, (6.0 * s) as f32, p.row_hover, None);
     }
-    let size = 16.0 * s;
+    let size = 14.5 * s;
     let lx = row.rect.x as f32 + row.label_pad as f32;
     // 支持项目块与组头的标签由各自的绘制函数负责，此处不重复绘制
     if !matches!(row.kind, RowKind::Qr | RowKind::Group) {
@@ -194,39 +316,42 @@ fn draw_row(pixmap: &mut Pixmap, panel: &Panel, row: &super::controls::Row, idx:
     }
 }
 
-/// 开关行的标签随状态变化（ADR 0036）：两行开关的「开」和「关」各是一种具体行为，
-/// 只写一半（如固定写「…·贴到屏幕」）用户不知道关掉是什么意思。
-/// 返回 `None` 表示该行文案是静态的（用 `Row::label`）。
-pub(super) fn toggle_label(id: RowId, cfg: &crate::settings::Config) -> Option<&'static str> {
-    match id {
-        RowId::PinPosCenter => Some(match cfg.pin_position {
-            crate::settings::PinPosition::Center => K::GeneralPinCenter.text(),
-            crate::settings::PinPosition::Original => K::GeneralPinOriginal.text(),
-        }),
-        RowId::DoubleClick => Some(match cfg.double_click_action {
-            crate::settings::DoubleClickAction::Pin => K::GeneralDoubleClickPin.text(),
-            crate::settings::DoubleClickAction::Copy => K::GeneralDoubleClickCopy.text(),
-        }),
-        _ => None,
-    }
+/// 开关行的动态标签：贴图位置与双击选区已升级为真下拉，所有行现均使用静态标签。
+pub(super) fn toggle_label(_id: RowId, _cfg: &crate::settings::Config) -> Option<&'static str> {
+    None
 }
 
-/// 关于行：右侧版本与许可，再右侧是「我要反馈」按钮（SYS-8）。
-fn draw_about(pixmap: &mut Pixmap, panel: &Panel, row: &super::controls::Row, hovered: bool) {
-    let text = format!("v{} · GPL-3.0", env!("CARGO_PKG_VERSION"));
-    let btn = super::link::about_button_rect(panel, row);
-    let size = 16.0 * panel.scale;
-    let (w, _) = dwrite::measure(&text, &dwrite::FontSpec::new(size));
-    // 版本文字右对齐到按钮左缘前，给按钮留 12px 间距
-    let x = btn.x as f32 - 12.0 * panel.scale - w;
-    let y = row.rect.y as f32 + (row.rect.h as f32 - size * 1.2) / 2.0;
-    draw_text(pixmap, x, y, &text, size, panel.palette.text_dim);
-    super::link::draw_about_button(pixmap, panel, row, hovered);
+/// 关于行：右侧以精致圆角徽标显示版本号。
+fn draw_about(pixmap: &mut Pixmap, panel: &Panel, row: &super::controls::Row, _hovered: bool) {
+    let p = panel.palette;
+    let s = panel.scale;
+    let text = format!("v{}", env!("CARGO_PKG_VERSION"));
+    let size = 13.0 * s;
+    let (tw, _) = dwrite::measure(&text, &dwrite::FontSpec::new(size));
+    let bw = (tw + 16.0 * s).round() as i32;
+    let bh = (22.0 * s).round() as i32;
+    let bx = row.control.x + row.control.w - bw;
+    let by = row.control.y + (row.control.h - bh) / 2;
+    rounded_rect(
+        pixmap,
+        SelRect {
+            x: bx,
+            y: by,
+            w: bw,
+            h: bh,
+        },
+        11.0 * s,
+        p.accent_soft,
+        None,
+    );
+    let tx = bx as f32 + (bw as f32 - tw) * 0.5;
+    let ty = by as f32 + (bh as f32 - size * 1.2) * 0.5;
+    draw_text(pixmap, tx, ty, &text, size, p.accent);
 }
 
 /// 右侧对齐的说明文本（只读行 / 关于行共用）。
 pub(super) fn draw_right_text(pixmap: &mut Pixmap, panel: &Panel, row: &super::controls::Row, text: &str) {
-    let size = 16.0 * panel.scale;
+    let size = 14.5 * panel.scale;
     let (w, _) = dwrite::measure(text, &dwrite::FontSpec::new(size));
     let x = row.control.x + row.control.w as i32 - w as i32;
     let y = row.rect.y as f32 + (row.rect.h as f32 - size * 1.2) / 2.0;
@@ -242,29 +367,16 @@ pub(super) fn draw_text(pixmap: &mut Pixmap, x: f32, y: f32, text: &str, size: f
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::{Config, DoubleClickAction, PinPosition};
+    use crate::settings::Config;
 
-    /// ADR 0036：行内开关的文案必须跟状态走——关闭态写默认行为、开启态写被打开的那个行为，
-    /// 否则用户只能看到一半含义（「·贴到屏幕」关掉是什么？）。
     #[test]
-    fn toggle_labels_follow_state() {
-        let mut cfg = Config::default();
-        assert_eq!(toggle_label(RowId::PinPosCenter, &cfg), Some("贴图位置·截图原位置"));
-        cfg.pin_position = PinPosition::Center;
-        assert_eq!(toggle_label(RowId::PinPosCenter, &cfg), Some("贴图位置·屏幕中间"));
-
-        let mut cfg = Config::default();
-        assert_eq!(toggle_label(RowId::DoubleClick, &cfg), Some("双击选区空白·复制截图"));
-        cfg.double_click_action = DoubleClickAction::Pin;
-        assert_eq!(toggle_label(RowId::DoubleClick, &cfg), Some("双击选区空白·贴到屏幕"));
-
-        // 其余行（开机自启 / 连按两次退出 / 工具栏元素 / 窗口吸附 …）保持静态文案：
-        // 窗口吸附只有一个含义（开 = 吸、关 = 不吸），不像「贴图位置」那样两端各是一种行为
+    fn toggle_labels_are_static() {
         for id in [
             RowId::Autostart,
             RowId::ConfirmCancel,
             RowId::AutoCheckUpdate,
             RowId::WindowSnap,
+            RowId::AutoOpenStudio,
         ] {
             assert_eq!(toggle_label(id, &Config::default()), None, "{id:?} 不应有动态文案");
         }

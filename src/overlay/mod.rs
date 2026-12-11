@@ -65,7 +65,7 @@ use geometry::SelRect;
 use interaction::{Drag, Phase};
 use text_edit_state::TextEdit;
 
-/// 覆盖层运行结果（M4 长截图视口选取复用）。#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// 覆盖层运行结果（M4 长截图视口选取、STUDIO-1 图形编辑器导入复用）。
 pub enum OverlayResult {
     /// 截图完成（已复制/保存/贴图）。
     Done,
@@ -73,6 +73,8 @@ pub enum OverlayResult {
     Cancelled,
     /// 长截图视口选取完成：屏幕坐标 (x, y, w, h)。
     Viewport((i32, i32, u32, u32)),
+    /// 发送至独立图形编辑器（未烘焙底图 + 已平移到选区局部坐标的矢量标注列表）。
+    Studio(Pixmap, Vec<Object>),
 }
 
 /// 覆盖层运行时状态（完整实现分散在各子模块的 `impl Overlay` 中）。
@@ -98,6 +100,8 @@ pub struct Overlay {
     mode: Mode,
     /// 双击选区空白的动作（ADR 0036 / 设置面板「通用」页）：复制或贴图。
     double_click: crate::settings::DoubleClickAction,
+    auto_open_studio: bool,
+    auto_copy: bool,
     /// 窗口吸附（CAP-6 / ADR 0037，issue #62）：悬停高亮光标下的窗口矩形，单击即选中。
     window_snap: bool,
     /// 吸附运行态：候选矩形 / 候选窗口句柄 / 按下待定。
@@ -112,6 +116,8 @@ pub struct Overlay {
     tool_keys: crate::settings::ToolKeys,
     /// 长截图键（覆盖层内按下，默认 S；设置面板可改）。
     longshot_key: u32,
+    studio_key: u32,
+    ocr_key: u32,
     /// 全屏键（ADR 0040，默认 F）：光标所在显示器的整屏作为选区，仅无选区时生效。
     fullscreen_key: u32,
     /// 上次区域键（ADR 0040，默认 R）：复用本次运行的上次框选区域，仅无选区时生效。
@@ -206,6 +212,8 @@ pub struct Overlay {
     pub cancelled: bool,
     /// 长截图触发（M4）：工具栏按钮 / 长截图键设置屏幕坐标选区，随后覆盖层关闭。
     pub viewport: Option<(i32, i32, u32, u32)>,
+    /// 发送到独立图形编辑器的底图与可继续编辑的矢量标注（STUDIO-1）。
+    pub studio_output: Option<(Pixmap, Vec<Object>)>,
     /// 上屏用内存 DC（持有 DIB section，BGRA 像素直接写入 dib_bits）。
     mem_dc: HDC,
     /// DIB section 位图句柄。

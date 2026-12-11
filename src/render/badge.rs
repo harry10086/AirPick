@@ -32,7 +32,7 @@ pub fn number_radius(font_size: f32, mark: Badge) -> f32 {
             })
             .0
         }
-        Badge::Check | Badge::Cross => font_size * 0.6,
+        _ => font_size * 0.6,
     };
     (w * 0.5 + font_size * 0.35).max(font_size * 0.8)
 }
@@ -80,25 +80,126 @@ fn draw_badge_face(
     let mut pb = PathBuilder::new();
     pb.push_circle(center.x, center.y, radius);
     if let Some(path) = pb.finish() {
-        pixmap.fill_path(&path, paint, FillRule::Winding, tr, None);
-    }
-    let ink = contrast_ink(style.color);
-    match mark {
-        Badge::Num(n) => {
-            let mut spec = text::FontSpec::content(font_size);
-            spec.bold = true;
-            let label = n.to_string();
-            let (tw, th) = text::measure(&label, &spec);
-            let pos = Point::new(center.x - tw * 0.5, center.y - th * 0.5 + font_size * 0.08);
-            text::draw(pixmap, pos, &label, &spec, ink, tr);
+        if style.badge_invert {
+            pixmap.fill_path(
+                &path,
+                &paint::solid_paint([255, 255, 255, 255]),
+                FillRule::Winding,
+                tr,
+                None,
+            );
+        } else {
+            pixmap.fill_path(&path, paint, FillRule::Winding, tr, None);
         }
+    }
+    let ink = if style.badge_invert {
+        style.color
+    } else if style.color[0] > 240 && style.color[1] > 240 && style.color[2] > 240 {
+        [32, 32, 32, 255]
+    } else {
+        [255, 255, 255, 255]
+    };
+    draw_badge_glyph(pixmap, center, radius, mark, font_size, ink, tr);
+}
+
+fn draw_badge_glyph(
+    pixmap: &mut Pixmap,
+    center: Point,
+    radius: f32,
+    mark: Badge,
+    font_size: f32,
+    ink: [u8; 4],
+    tr: Transform,
+) {
+    let mut draw_txt = |s: &str| {
+        let mut spec = text::FontSpec::content(font_size);
+        spec.bold = true;
+        let (tw, th) = text::measure(s, &spec);
+        let pos = Point::new(center.x - tw * 0.5, center.y - th * 0.5 + font_size * 0.06);
+        text::draw(pixmap, pos, s, &spec, ink, tr);
+    };
+    match mark {
+        Badge::Num(n) => draw_txt(&n.to_string()),
+        Badge::Question => draw_txt("?"),
+        Badge::Warn => draw_txt("!"),
+        Badge::Info => draw_txt("i"),
         Badge::Check => draw_mark(pixmap, center, radius, &[&MARK_CHECK], ink, tr),
         Badge::Cross => draw_mark(pixmap, center, radius, &[&MARK_CROSS[0], &MARK_CROSS[1]], ink, tr),
+        Badge::Plus => draw_mark(
+            pixmap,
+            center,
+            radius,
+            &[&[(-0.42, 0.0), (0.42, 0.0)], &[(0.0, -0.42), (0.0, 0.42)]],
+            ink,
+            tr,
+        ),
+        Badge::Minus => draw_mark(pixmap, center, radius, &[&[(-0.42, 0.0), (0.42, 0.0)]], ink, tr),
+        Badge::Pointer => {
+            let mut pb = PathBuilder::new();
+            let pts = [
+                (-0.26, -0.42),
+                (-0.26, 0.34),
+                (-0.02, 0.14),
+                (0.16, 0.44),
+                (0.30, 0.36),
+                (0.12, 0.06),
+                (0.38, 0.02),
+            ];
+            pb.move_to(center.x + pts[0].0 * radius, center.y + pts[0].1 * radius);
+            for &(dx, dy) in &pts[1..] {
+                pb.line_to(center.x + dx * radius, center.y + dy * radius);
+            }
+            pb.close();
+            if let Some(path) = pb.finish() {
+                pixmap.fill_path(&path, &paint::solid_paint(ink), FillRule::Winding, tr, None);
+            }
+        }
+        Badge::Heart => {
+            let mut pb = PathBuilder::new();
+            let (cx, cy, r) = (center.x, center.y, radius);
+            pb.move_to(cx, cy + 0.42 * r);
+            pb.cubic_to(
+                cx - 0.56 * r,
+                cy + 0.06 * r,
+                cx - 0.52 * r,
+                cy - 0.44 * r,
+                cx,
+                cy - 0.14 * r,
+            );
+            pb.cubic_to(
+                cx + 0.52 * r,
+                cy - 0.44 * r,
+                cx + 0.56 * r,
+                cy + 0.06 * r,
+                cx,
+                cy + 0.42 * r,
+            );
+            pb.close();
+            if let Some(path) = pb.finish() {
+                pixmap.fill_path(&path, &paint::solid_paint(ink), FillRule::Winding, tr, None);
+            }
+        }
+        Badge::Star => {
+            let mut pb = PathBuilder::new();
+            for i in 0..10 {
+                let ang = -std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::PI / 5.0;
+                let rr = if i % 2 == 0 { radius * 0.52 } else { radius * 0.22 };
+                let (x, y) = (center.x + ang.cos() * rr, center.y + ang.sin() * rr);
+                if i == 0 {
+                    pb.move_to(x, y);
+                } else {
+                    pb.line_to(x, y);
+                }
+            }
+            pb.close();
+            if let Some(path) = pb.finish() {
+                pixmap.fill_path(&path, &paint::solid_paint(ink), FillRule::Winding, tr, None);
+            }
+        }
     }
 }
 
 /// 工具栏徽标预览（EDT-20）：格子里的当前形态与下拉项的缩略图。
-/// `fill` 为徽标底色、`ink` 为内容色（调用方已按悬停 / 选中态挑好）。
 pub(crate) fn badge_preview(pixmap: &mut Pixmap, center: Point, radius: f32, mark: Badge, fill: [u8; 4], ink: [u8; 4]) {
     let paint = paint::solid_paint(fill);
     let mut pb = PathBuilder::new();
@@ -106,19 +207,12 @@ pub(crate) fn badge_preview(pixmap: &mut Pixmap, center: Point, radius: f32, mar
     if let Some(path) = pb.finish() {
         pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
     }
-    let tr = Transform::identity();
-    match mark {
-        Badge::Num(_) => {
-            // 预览里的编号固定画 1：它只是「这一格是数字」的示意，不代表下一个号的真实值
-            let mut spec = text::FontSpec::content(radius * 1.5);
-            spec.bold = true;
-            let (tw, th) = text::measure("1", &spec);
-            let pos = Point::new(center.x - tw * 0.5, center.y - th * 0.5 + radius * 1.5 * 0.08);
-            text::draw(pixmap, pos, "1", &spec, ink, tr);
-        }
-        Badge::Check => draw_mark(pixmap, center, radius, &[&MARK_CHECK], ink, tr),
-        Badge::Cross => draw_mark(pixmap, center, radius, &[&MARK_CROSS[0], &MARK_CROSS[1]], ink, tr),
-    }
+    let m = if matches!(mark, Badge::Num(_)) {
+        Badge::Num(1)
+    } else {
+        mark
+    };
+    draw_badge_glyph(pixmap, center, radius, m, radius * 1.45, ink, Transform::identity());
 }
 
 /// 画徽标符号：多段折线共用一条路径，圆头端点 + 圆角连接，不依赖字体。

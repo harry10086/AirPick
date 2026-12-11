@@ -17,7 +17,7 @@ mod lang;
 mod zh_hans;
 mod zh_hant;
 
-pub use key::{AppKey, Key, LongshotKey, OverlayKey, SettingsKey};
+pub use key::{AppKey, Key, LongshotKey, OverlayKey, SettingsKey, StudioKey};
 pub use lang::{Lang, LangPref, current, set_current};
 
 /// 当前界面语言的文案。
@@ -33,24 +33,28 @@ pub fn text(lang: Lang, key: Key) -> &'static str {
             Key::Overlay(k) => zh_hans::overlay(k),
             Key::App(k) => zh_hans::app(k),
             Key::Longshot(k) => zh_hans::longshot(k),
+            Key::Studio(k) => zh_hans::studio(k),
         },
         Lang::ZhHant => match key {
             Key::Settings(k) => zh_hant::settings(k),
             Key::Overlay(k) => zh_hant::overlay(k),
             Key::App(k) => zh_hant::app(k),
             Key::Longshot(k) => zh_hant::longshot(k),
+            Key::Studio(k) => zh_hant::studio(k),
         },
         Lang::En => match key {
             Key::Settings(k) => en::settings(k),
             Key::Overlay(k) => en::overlay(k),
             Key::App(k) => en::app(k),
             Key::Longshot(k) => en::longshot(k),
+            Key::Studio(k) => en::studio(k),
         },
         Lang::Ja => match key {
             Key::Settings(k) => ja::settings(k),
             Key::Overlay(k) => ja::overlay(k),
             Key::App(k) => ja::app(k),
             Key::Longshot(k) => ja::longshot(k),
+            Key::Studio(k) => ja::studio(k),
         },
     }
 }

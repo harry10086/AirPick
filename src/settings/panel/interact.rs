@@ -201,23 +201,14 @@ impl Panel {
                     self.config_dirty = true;
                 }
             }
-            // 贴图位置（M2b）：一行开关，开 = 居中、关 = 原位置。
-            // 两者都立即写回（不等关面板），这样面板开着时按 F1 截图就是新行为。
-            RowId::PinPosCenter => {
+            RowId::AutoCopy => {
                 self.end_capture();
-                self.config.pin_position = match self.config.pin_position {
-                    crate::settings::PinPosition::Center => crate::settings::PinPosition::Original,
-                    crate::settings::PinPosition::Original => crate::settings::PinPosition::Center,
-                };
+                self.config.auto_copy_on_capture = !self.config.auto_copy_on_capture;
                 self.config_dirty = true;
             }
-            // 双击选区空白的动作（ADR 0036）：开 = 贴图，关 = 复制；同样立即写回
-            RowId::DoubleClick => {
+            RowId::CaptureCursor => {
                 self.end_capture();
-                self.config.double_click_action = match self.config.double_click_action {
-                    crate::settings::DoubleClickAction::Copy => crate::settings::DoubleClickAction::Pin,
-                    crate::settings::DoubleClickAction::Pin => crate::settings::DoubleClickAction::Copy,
-                };
+                self.config.capture_cursor = !self.config.capture_cursor;
                 self.config_dirty = true;
             }
             // 窗口吸附（CAP-6 / ADR 0037，issue #62）：下次截图生效（与双击动作、贴图位置同一写回路径）
@@ -231,6 +222,13 @@ impl Panel {
                 self.end_capture();
                 self.config.control_snap = !self.config.control_snap;
                 self.config_dirty = true;
+            }
+            RowId::OcrApiConfig => {
+                self.end_capture();
+                if let Some(next) = crate::ocr::open_api_config(self.hwnd, self.scale) {
+                    self.config.ocr = next;
+                    self.config_dirty = true;
+                }
             }
             // 打开日志文件夹（SYS-9 / ADR 0046，issue #200）：日志常开，这里只负责
             // 把文件取出来。`log_dir` 保证目录存在，不必像「保存」页那样先判存在再提示。
@@ -288,7 +286,7 @@ impl Panel {
     }
 
     /// 修改主题并即时刷新面板配色（含系统标题栏）。
-    fn set_theme(&mut self, t: ThemeSetting) {
+    pub(super) fn set_theme(&mut self, t: ThemeSetting) {
         if self.config.theme == t {
             return;
         }

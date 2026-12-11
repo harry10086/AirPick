@@ -14,6 +14,19 @@ use super::{App, ID_HOTKEY_PIN, OVERLAY_RUNNING, WM_OVERLAY_DONE, message_box};
 
 impl App {
     pub fn start_capture(&self) {
+        self.start_capture_with(self.config.auto_open_studio);
+    }
+
+    /// 切换到「快捷编辑」模式并截图（同步关闭默认自动进编辑器并落盘，后续截图均保持快捷编辑模式）。
+    pub fn start_quick_capture(&mut self) {
+        if self.config.auto_open_studio {
+            self.config.auto_open_studio = false;
+            let _ = self.config.save();
+        }
+        self.start_capture_with(false);
+    }
+
+    fn start_capture_with(&self, auto_open_studio: bool) {
         // 互斥：覆盖层已在运行时不再进入（F1 连按与鼠标截图键都会走到这里，
         // 重入等于再抓一份全屏位图、再弹一个覆盖层）
         if OVERLAY_RUNNING.swap(true, Ordering::AcqRel) {
@@ -31,6 +44,8 @@ impl App {
             palette: crate::theme::palette(crate::theme::resolve(self.config.theme)),
             tool_keys: self.config.tool_keys.clone(),
             longshot_key: self.config.hotkey.longshot_key,
+            studio_key: self.config.hotkey.studio_key,
+            ocr_key: self.config.hotkey.ocr_key,
             // 快速选区键（ADR 0040，默认 F / R）：全屏 / 上次区域
             fullscreen_key: self.config.hotkey.fullscreen_key,
             last_area_key: self.config.hotkey.last_area_key,
@@ -49,6 +64,8 @@ impl App {
             recapture_key: self.config.hotkey.recapture_key,
             recapture_modifiers: self.config.hotkey.recapture_modifiers,
             double_click: self.config.double_click_action,
+            auto_open_studio,
+            auto_copy: self.config.auto_copy_on_capture,
             // 窗口吸附（CAP-6 / ADR 0037，issue #62）：0.12 新增，默认开
             window_snap: self.config.window_snap,
             control_snap: self.config.control_snap,
@@ -75,17 +92,41 @@ impl App {
         };
         // 长截图完成后也要弹同一个对话框（「另存为」入口）
         let longshot_save = opts.save.clone();
+        let studio_opts = self.studio_opts();
+        let studio_min = self.config.auto_open_studio && self.config.auto_open_studio_minimized;
+        let include_cursor = self.config.capture_cursor;
         let ui_scale = opts.ui_scale;
         let palette = opts.palette;
         std::thread::spawn(move || {
             let hinstance = HINSTANCE(hinstance as *mut _);
             let main_hwnd = HWND(main_hwnd as *mut _);
             match crate::capture::capture_virtual_screen() {
-                Ok(screen) => {
+                Ok(mut screen) => {
+                    if include_cursor {
+                        crate::capture::overlay_cursor(&mut screen);
+                    }
                     let result = crate::overlay::run(screen, opts, hinstance, main_hwnd);
                     // M4：工具栏长截图按钮 / 长截图键返回视口选区，进入长截图拼接。
-                    if let crate::overlay::OverlayResult::Viewport((x, y, w, h)) = result {
-                        crate::longshot::run(x, y, w, h, hinstance, max_height, palette, ui_scale, longshot_save);
+                    match result {
+                        crate::overlay::OverlayResult::Viewport((x, y, w, h)) => {
+                            crate::longshot::run(x, y, w, h, hinstance, max_height, palette, ui_scale, longshot_save);
+                        }
+                        crate::overlay::OverlayResult::Studio(pixmap, objects) => {
+                            let title = crate::i18n::fill(
+                                crate::i18n::StudioKey::CaptureTab.text(),
+                                &[("n", &crate::output::timestamped_filename("png"))],
+                            );
+                            crate::studio::open_with_doc_ex(
+                                hinstance,
+                                main_hwnd,
+                                studio_opts,
+                                pixmap,
+                                objects,
+                                title,
+                                studio_min,
+                            );
+                        }
+                        _ => {}
                     }
                 }
                 Err(e) => message_box(
@@ -98,6 +139,37 @@ impl App {
             // 通知主线程重注册贴图热键（截图已结束）
             let _ = unsafe { PostMessageW(Some(main_hwnd), WM_OVERLAY_DONE, WPARAM(0), LPARAM(0)) };
         });
+    }
+
+    /// 构造图形编辑器启动参数快照（STUDIO-1）。
+    pub fn studio_opts(&self) -> crate::studio::StudioOpts {
+        crate::studio::StudioOpts {
+            palette: crate::theme::palette(crate::theme::resolve(self.config.theme)),
+            ui_scale: self.config.ui_scale,
+            colors: self.config.swatch_colors,
+            save: crate::settings::SavePrefs {
+                name_style: self.config.name_style,
+                name_template: Some(self.config.quick_save.name_or_default()),
+                last_ext: self.config.last_save_ext.clone(),
+                last_dir: self.config.last_save_dir.clone(),
+            },
+        }
+    }
+
+    /// 打开独立图形编辑器（STUDIO-1）。
+    pub fn open_studio(&self) {
+        crate::studio::open(self.hinstance, self.hwnd, self.studio_opts());
+    }
+
+    /// 打开全屏屏幕白板（WB-1）。
+    pub fn open_whiteboard(&self) {
+        let opts = crate::whiteboard::WhiteboardOpts {
+            palette: crate::theme::palette(crate::theme::resolve(self.config.theme)),
+            ui_scale: self.config.ui_scale,
+            colors: self.config.swatch_colors,
+            studio_opts: self.studio_opts(),
+        };
+        crate::whiteboard::open(self.hinstance, self.hwnd, opts);
     }
 
     pub fn not_yet(&self, feature: &str, milestone: &str) {

@@ -11,7 +11,10 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::w;
 
-use super::{App, ID_TRAY, IDM_EXIT, IDM_PIN, IDM_SETTINGS, IDM_SHOT, WM_TRAY, icon_resource, popmenu, wide_array};
+use super::{
+    App, ID_TRAY, IDM_EXIT, IDM_PIN, IDM_QUICK_SHOT, IDM_SETTINGS, IDM_SHOT, IDM_STUDIO, IDM_WHITEBOARD, WM_TRAY,
+    icon_resource, popmenu, wide_array,
+};
 use std::mem::size_of;
 use std::sync::OnceLock;
 
@@ -147,10 +150,27 @@ impl App {
     /// 截图与贴图不只有全局热键入口：热键被用户清空（SYS-2）时仍能从菜单触发。
     fn show_tray_menu(&mut self) {
         use crate::i18n::AppKey as A;
-        let items = vec![
+        let mut items = vec![popmenu::Item {
+            id: IDM_SHOT,
+            text: A::TrayCapture.text(),
+            separator_before: false,
+        }];
+        if self.config.auto_open_studio {
+            items.push(popmenu::Item {
+                id: IDM_QUICK_SHOT,
+                text: "快捷截图编辑",
+                separator_before: false,
+            });
+        }
+        items.extend([
             popmenu::Item {
-                id: IDM_SHOT,
-                text: A::TrayCapture.text(),
+                id: IDM_STUDIO,
+                text: A::TrayStudio.text(),
+                separator_before: false,
+            },
+            popmenu::Item {
+                id: IDM_WHITEBOARD,
+                text: A::TrayWhiteboard.text(),
                 separator_before: false,
             },
             popmenu::Item {
@@ -168,7 +188,7 @@ impl App {
                 text: A::TrayQuit.text(),
                 separator_before: false,
             },
-        ];
+        ]);
         let palette = crate::theme::palette(crate::theme::resolve(self.config.theme));
         if let Some(id) = popmenu::popup(self.hwnd, items, palette) {
             self.handle_command(id as u16);
@@ -179,12 +199,19 @@ impl App {
     pub fn handle_command(&mut self, id: u16) {
         match id as usize {
             IDM_SHOT => self.start_capture(),
+            IDM_QUICK_SHOT => self.start_quick_capture(),
+            IDM_STUDIO => self.open_studio(),
+            IDM_WHITEBOARD => self.open_whiteboard(),
             // 热键被清空时的贴图退路（PIN-2）
             IDM_PIN => crate::pin::from_clipboard(self.hinstance, self.config.pin_position, self.config.pin_border),
             IDM_SETTINGS => self.open_settings(),
-            IDM_EXIT => unsafe {
-                let _ = PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
-            },
+            IDM_EXIT => {
+                if !crate::studio::request_close_for_exit() {
+                    unsafe {
+                        let _ = PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
+                    }
+                }
+            }
             _ => {}
         }
     }

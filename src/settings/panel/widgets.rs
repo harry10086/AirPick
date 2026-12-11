@@ -22,10 +22,10 @@ pub(super) fn draw_toggle(pixmap: &mut Pixmap, panel: &Panel, row: &Row) {
         RowId::Autostart => panel.autostart_state.shows_enabled(),
         RowId::ConfirmCancel => panel.config.confirm_cancel,
         RowId::AutoCheckUpdate => panel.config.auto_check_update,
-        // 贴图位置（M2b）：开 = 屏幕中间，关 = 截图原位置
-        RowId::PinPosCenter => panel.config.pin_position == crate::settings::PinPosition::Center,
-        // 双击选区空白（ADR 0036）：开 = 贴图，关 = 复制
-        RowId::DoubleClick => panel.config.double_click_action == crate::settings::DoubleClickAction::Pin,
+        // 框选完成后自动进入图形编辑器（STUDIO-4）
+        RowId::AutoOpenStudio => panel.config.auto_open_studio,
+        RowId::AutoCopy => panel.config.auto_copy_on_capture,
+        RowId::CaptureCursor => panel.config.capture_cursor,
         // 窗口吸附（CAP-6 / ADR 0037）：开 = 悬停预览窗口矩形，关 = 只有自由框选
         RowId::WindowSnap => panel.config.window_snap,
         // 控件级捕捉（ADR 0039）：开 = 在整窗上再下钻到 UIA 子控件

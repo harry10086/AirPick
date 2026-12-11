@@ -122,6 +122,72 @@ pub(super) fn draw_blur(pixmap: &mut Pixmap, a: Point, b: Point, radius: f32, co
     mask::restore_compact(pixmap, &backup, region, full, r);
 }
 
+/// STUDIO-2 方块马赛克：按 `block` 像素网格取块内均值回填（纯 CPU 整数累加）。
+pub(super) fn draw_pixelate(pixmap: &mut Pixmap, a: Point, b: Point, block: f32, corner: f32, tr: Transform) {
+    let Some((region, full)) = mapped_rect(pixmap, a, b, tr) else {
+        return;
+    };
+    let (x0, y0, x1, y1) = region;
+    let step = block.round().clamp(4.0, 64.0) as i32;
+    let r = mask::clamp_radius(full, corner);
+    let backup = (r >= 0.5).then(|| mask::copy_region(pixmap, region));
+
+    let stride = pixmap.width() as usize;
+    let data = pixmap.data_mut();
+    let mut by = y0;
+    while by < y1 {
+        let by1 = (by + step).min(y1);
+        let mut bx = x0;
+        while bx < x1 {
+            let bx1 = (bx + step).min(x1);
+            let (mut sr, mut sg, mut sb, mut sa, mut cnt) = (0u64, 0u64, 0u64, 0u64, 0u64);
+            for y in by..by1 {
+                let row = y as usize * stride;
+                for x in bx..bx1 {
+                    let off = (row + x as usize) * 4;
+                    sr += data[off] as u64;
+                    sg += data[off + 1] as u64;
+                    sb += data[off + 2] as u64;
+                    sa += data[off + 3] as u64;
+                    cnt += 1;
+                }
+            }
+            if cnt > 0 {
+                let px = [(sr / cnt) as u8, (sg / cnt) as u8, (sb / cnt) as u8, (sa / cnt) as u8];
+                for y in by..by1 {
+                    let row = y as usize * stride;
+                    for x in bx..bx1 {
+                        let off = (row + x as usize) * 4;
+                        data[off..off + 4].copy_from_slice(&px);
+                    }
+                }
+            }
+            bx = bx1;
+        }
+        by = by1;
+    }
+    if let Some(bak) = backup {
+        mask::restore_compact(pixmap, &bak, region, full, r);
+    }
+}
+
+/// STUDIO-2 粘贴/插入的子图图层：双线性缩放贴合目标矩形。
+pub(super) fn draw_sticker(pixmap: &mut Pixmap, a: Point, b: Point, image: &Pixmap, tr: Transform) {
+    let (iw, ih) = (image.width() as f32, image.height() as f32);
+    let (x0, y0) = (a.x.min(b.x), a.y.min(b.y));
+    let (dw, dh) = ((a.x - b.x).abs(), (a.y - b.y).abs());
+    if iw < 1.0 || ih < 1.0 || dw < 1.0 || dh < 1.0 {
+        return;
+    }
+    let paint = tiny_skia::PixmapPaint {
+        opacity: 1.0,
+        blend_mode: tiny_skia::BlendMode::SourceOver,
+        quality: tiny_skia::FilterQuality::Bilinear,
+    };
+    let xform = tr.pre_translate(x0, y0).pre_scale(dw / iw, dh / ih);
+    pixmap.draw_pixmap(0, 0, image.as_ref(), &paint, xform, None);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -66,6 +66,7 @@ fn toggles_line(autostart: &AutostartState, cfg: &Config, ui_scale: f32) -> Stri
             match cfg.double_click_action {
                 DoubleClickAction::Copy => "复制截图",
                 DoubleClickAction::Pin => "贴到屏幕",
+                DoubleClickAction::Studio => "图形编辑器",
             }
         ),
         format!("界面缩放 {}（{ui_scale:.2}×）", cfg.ui_scale.value_label()),

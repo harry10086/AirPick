@@ -23,8 +23,7 @@ pub(super) fn present(ctx: &Ctx) {
     let s = ctx.scale;
     let item_h = (ITEM_H as f32 * s) as i32;
     let pad_x = (PAD_X as f32 * s) as i32;
-    let font_size = 14.0 * s;
-    let text_h = (font_size * 1.2) as i32;
+    let font_size = 13.0 * s;
 
     // 内容背景（圆角矩形，窗口四角透明）+ 1px 细边框提供对比度（替代阴影）
     rounded_rect(
@@ -43,31 +42,37 @@ pub(super) fn present(ctx: &Ctx) {
     for (i, it) in ctx.items.iter().enumerate() {
         let y = ctx.ys[i];
         if it.separator_before {
-            let line_y = y - (SEP_H as f32 * s) as i32 / 2;
-            let rect = SelRect {
-                x: pad_x,
-                y: line_y,
-                w: ctx.w - pad_x * 2,
-                h: 1,
+            let line_y = (y - (SEP_H as f32 * s) as i32 / 2) as f32;
+            let sx = (10.0 * s).round();
+            let div_col = if p.bg[0] < 128 {
+                [72, 76, 86, 255]
+            } else {
+                [208, 212, 220, 255]
             };
-            rounded_rect(&mut pix, rect, 0.5, p.divider, None);
+            if let Some(rc) = tiny_skia::Rect::from_xywh(sx, line_y, (ctx.w as f32 - sx * 2.0).max(1.0), 1.0) {
+                let mut paint = tiny_skia::Paint::default();
+                paint.set_color_rgba8(div_col[0], div_col[1], div_col[2], 255);
+                pix.fill_rect(rc, &paint, tiny_skia::Transform::identity(), None);
+            }
         }
-        // 悬停高亮整行占满（不留左右空隙）
+        // 悬停高亮留 4px 左右圆角内距，视觉更利落
+        let inset = (4.0 * s).round() as i32;
         let rect = SelRect {
-            x: 0,
+            x: inset,
             y,
-            w: ctx.w,
+            w: (ctx.w - inset * 2).max(1),
             h: item_h,
         };
         if ctx.hover == Some(i) {
-            rounded_rect(&mut pix, rect, 0.0, p.row_hover, None);
+            rounded_rect(&mut pix, rect, 5.0 * s, p.row_hover, None);
         }
         let color = p.text;
-        let ty = y + (item_h - text_h) / 2;
         let spec = dwrite::FontSpec::new(font_size);
+        // 统一使用固定行高基准，避免纯中文行与含括号/英文行上下基线错位导致间距不均
+        let ty = y as f32 + (item_h as f32 - font_size * 1.25) * 0.5;
         dwrite::draw(
             &mut pix,
-            FPoint::new(pad_x as f32, ty as f32),
+            FPoint::new(pad_x as f32, ty),
             it.text,
             &spec,
             color,

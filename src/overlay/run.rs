@@ -124,6 +124,7 @@ pub fn run(
 
     let cancelled = unsafe { (*raw).cancelled };
     let viewport = unsafe { (*raw).viewport };
+    let studio_output = unsafe { (*raw).studio_output.take() };
     recapture::unregister(hwnd);
     unsafe {
         let _ = Box::from_raw(raw);
@@ -131,6 +132,8 @@ pub fn run(
     }
     if cancelled {
         OverlayResult::Cancelled
+    } else if let Some((pm, objects)) = studio_output {
+        OverlayResult::Studio(pm, objects)
     } else if let Some(vp) = viewport {
         OverlayResult::Viewport(vp)
     } else {

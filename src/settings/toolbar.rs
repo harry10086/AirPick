@@ -53,7 +53,12 @@ const EDIT_SLOTS: [ToolbarSlot; 5] = [
     ToolbarSlot::Redo,
     ToolbarSlot::TextRow,
 ];
-const OUTPUT_SLOTS: [ToolbarSlot; 2] = [ToolbarSlot::Pin, ToolbarSlot::Longshot];
+const OUTPUT_SLOTS: [ToolbarSlot; 4] = [
+    ToolbarSlot::Pin,
+    ToolbarSlot::Longshot,
+    ToolbarSlot::Studio,
+    ToolbarSlot::Ocr,
+];
 const FILE_SLOTS: [ToolbarSlot; 3] = [ToolbarSlot::Copy, ToolbarSlot::Save, ToolbarSlot::QuickSave];
 
 impl ToolbarGroup {
@@ -113,6 +118,10 @@ pub enum ToolbarSlot {
     TextRow,
     Pin,
     Longshot,
+    /// STUDIO-2：在独立图形编辑器中打开当前选区。
+    Studio,
+    /// OCR-1：对当前选区执行离线文字识别与翻译。
+    Ocr,
     Copy,
     Save,
     /// 快速保存（OUT-2 / ADR 0041）：按模板路径直接落盘。
@@ -154,6 +163,8 @@ impl ToolbarSlot {
             ToolbarSlot::TextRow => "edit.text_row",
             ToolbarSlot::Pin => "output.pin",
             ToolbarSlot::Longshot => "output.longshot",
+            ToolbarSlot::Studio => "output.studio",
+            ToolbarSlot::Ocr => "output.ocr",
             ToolbarSlot::Copy => "file.copy",
             ToolbarSlot::Save => "file.save",
             // ADR 0041 新元素：新增的稳定键，旧配置里不会出现（自动可见）
@@ -199,6 +210,8 @@ impl ToolbarSlot {
             ToolbarSlot::TextRow => K::SlotTextRow,
             ToolbarSlot::Pin => K::SlotPin,
             ToolbarSlot::Longshot => K::SlotLongshot,
+            ToolbarSlot::Studio => K::SlotStudio,
+            ToolbarSlot::Ocr => K::SlotOcr,
             ToolbarSlot::Copy => K::SlotCopy,
             ToolbarSlot::Save => K::SlotSave,
             // 单元格只放得下短名，「快速保存」会撑破标签区（有量宽单测守门），故用「快存」
@@ -214,7 +227,7 @@ impl ToolbarSlot {
             ToolbarSlot::Fill | ToolbarSlot::Line | ToolbarSlot::Undo | ToolbarSlot::Redo | ToolbarSlot::TextRow => {
                 ToolbarGroup::Edit
             }
-            ToolbarSlot::Pin | ToolbarSlot::Longshot => ToolbarGroup::Output,
+            ToolbarSlot::Pin | ToolbarSlot::Longshot | ToolbarSlot::Studio | ToolbarSlot::Ocr => ToolbarGroup::Output,
             ToolbarSlot::Copy | ToolbarSlot::Save | ToolbarSlot::QuickSave => ToolbarGroup::File,
         }
     }

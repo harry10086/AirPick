@@ -57,7 +57,10 @@ impl Shown<'_> {
             // ADR 0036：选区锁定（贴图编辑）时指针模式无意义，不画按钮
             return self.show_move && self.vis.visible(slot);
         }
-        self.vis.visible(slot) && (self.show_output || slot.group() != ToolbarGroup::Output)
+        self.vis.visible(slot)
+            && (self.show_output
+                || matches!(slot, ToolbarSlot::Studio | ToolbarSlot::Ocr)
+                || slot.group() != ToolbarGroup::Output)
     }
 }
 
@@ -76,6 +79,8 @@ fn item_of(slot: ToolbarSlot, ui: Ui) -> Option<(Action, i32, i32)> {
         ToolbarSlot::Redo => (Action::Redo, btn, btn),
         ToolbarSlot::Pin => (Action::Pin, btn, btn),
         ToolbarSlot::Longshot => (Action::Longshot, btn, btn),
+        ToolbarSlot::Studio => (Action::Studio, btn, btn),
+        ToolbarSlot::Ocr => (Action::Ocr, btn, btn),
         ToolbarSlot::Copy => (Action::Copy, btn, btn),
         ToolbarSlot::Save => (Action::Save, btn, btn),
         ToolbarSlot::QuickSave => (Action::QuickSave, btn, btn),

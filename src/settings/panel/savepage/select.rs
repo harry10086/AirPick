@@ -10,7 +10,7 @@ use crate::i18n::{self, LangPref, SettingsKey as K};
 use crate::overlay::geometry::SelRect;
 use crate::overlay::shape::rounded_rect;
 use crate::render::text as dwrite;
-use crate::settings::{ExistingFile, SaveFormat};
+use crate::settings::{DoubleClickAction, ExistingFile, PinPosition, SaveFormat, ThemeSetting, UiScale};
 
 use super::super::Panel;
 use super::super::controls::{CONTENT_HEADER_H, Item, Layout, PAD, Row, RowId, W};
@@ -23,6 +23,19 @@ pub(super) fn select_options(id: RowId) -> Vec<&'static str> {
         RowId::QuickOnExist => ExistingFile::ALL.iter().map(|e| e.title()).collect(),
         // 界面语言（I18N-1 / ADR 0047）：「跟随系统」随界面语言翻译，语言自称不翻译
         RowId::Lang => LangPref::ALL.iter().map(|p| lang_label(*p)).collect(),
+        RowId::PinPosCenter => vec![K::GeneralPinOriginal.text(), K::GeneralPinCenter.text()],
+        RowId::DoubleClick => vec![
+            K::GeneralDoubleClickCopy.text(),
+            K::GeneralDoubleClickPin.text(),
+            K::GeneralDoubleClickStudio.text(),
+        ],
+        RowId::AutoOpenStudio => vec![
+            K::GeneralAutoStudioOff.text(),
+            K::GeneralAutoStudioOpen.text(),
+            K::GeneralAutoStudioMin.text(),
+        ],
+        RowId::ThemeSelect => vec![K::ThemeFollowSystem.text(), K::ThemeLight.text(), K::ThemeDark.text()],
+        RowId::UiScaleSelect => vec![K::ScaleAutoValue.text(), "100%", "125%", "150%", "175%", "200%"],
         _ => Vec::new(),
     }
 }
@@ -49,6 +62,33 @@ pub(super) fn select_index(panel: &Panel, id: RowId) -> usize {
         RowId::Lang => LangPref::ALL
             .iter()
             .position(|p| *p == panel.config.language)
+            .unwrap_or(0),
+        RowId::PinPosCenter => match panel.config.pin_position {
+            PinPosition::Original => 0,
+            PinPosition::Center => 1,
+        },
+        RowId::DoubleClick => match panel.config.double_click_action {
+            DoubleClickAction::Copy => 0,
+            DoubleClickAction::Pin => 1,
+            DoubleClickAction::Studio => 2,
+        },
+        RowId::AutoOpenStudio => {
+            if !panel.config.auto_open_studio {
+                0
+            } else if panel.config.auto_open_studio_minimized {
+                2
+            } else {
+                1
+            }
+        }
+        RowId::ThemeSelect => match panel.config.theme {
+            ThemeSetting::Follow => 0,
+            ThemeSetting::Light => 1,
+            ThemeSetting::Dark => 2,
+        },
+        RowId::UiScaleSelect => UiScale::ALL
+            .iter()
+            .position(|m| *m == panel.config.ui_scale)
             .unwrap_or(0),
         _ => 0,
     }
@@ -81,6 +121,43 @@ pub(super) fn apply_option(panel: &mut Panel, id: RowId, index: usize) {
             }
             None => return,
         },
+        RowId::PinPosCenter => {
+            panel.config.pin_position = if index == 1 {
+                PinPosition::Center
+            } else {
+                PinPosition::Original
+            };
+        }
+        RowId::DoubleClick => {
+            panel.config.double_click_action = match index {
+                1 => DoubleClickAction::Pin,
+                2 => DoubleClickAction::Studio,
+                _ => DoubleClickAction::Copy,
+            };
+        }
+        RowId::AutoOpenStudio => {
+            panel.config.auto_open_studio = index != 0;
+            panel.config.auto_open_studio_minimized = index == 2;
+        }
+        RowId::ThemeSelect => {
+            let t = match index {
+                1 => ThemeSetting::Light,
+                2 => ThemeSetting::Dark,
+                _ => ThemeSetting::Follow,
+            };
+            panel.set_theme(t);
+            return;
+        }
+        RowId::UiScaleSelect => {
+            if let Some(&m) = UiScale::ALL.get(index)
+                && panel.config.ui_scale != m
+            {
+                panel.config.ui_scale = m;
+                panel.scale = crate::overlay::ui::Ui::resolve(m).scale();
+                panel.hover = None;
+                panel.nav_hover = None;
+            }
+        }
         _ => return,
     }
     panel.config_dirty = true;
@@ -89,11 +166,11 @@ pub(super) fn apply_option(panel: &mut Panel, id: RowId, index: usize) {
 /// 控件胶囊的位置：绘制与命中共用这一份几何（否则「看着在哪」与「点在哪」会分叉）。
 pub(super) fn pill_rect(panel: &Panel, row: &Row, value: &str) -> SelRect {
     let s = panel.scale;
-    let size = 15.0 * s;
+    let size = 14.0 * s;
     let text = format!("{value}   ▾");
     let (tw, _) = dwrite::measure(&text, &dwrite::FontSpec::new(size));
-    let bw = ((tw + 24.0 * s) as i32).min(row.control.w);
-    let bh = ((30.0 * s) as i32).min(row.control.h);
+    let bw = ((tw + 20.0 * s) as i32).min(row.control.w);
+    let bh = ((26.0 * s) as i32).min(row.control.h);
     SelRect {
         x: row.control.x + row.control.w - bw,
         y: row.control.y + (row.control.h - bh) / 2,

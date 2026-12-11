@@ -24,6 +24,8 @@ pub(in crate::i18n) fn overlay(k: crate::i18n::OverlayKey) -> &'static str {
         TipRedo => "Redo",
         TipPin => "Pin to screen",
         TipLongshot => "Long screenshot",
+        TipStudio => "Open in Image Editor",
+        TipOcr => "OCR & Translate",
         TipCopy => "Copy",
         TipSave => "Save as\u{2026}",
         TipQuickSave => "Quick save",

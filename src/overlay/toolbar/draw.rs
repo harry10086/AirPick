@@ -169,6 +169,8 @@ pub fn render(pixmap: &mut Pixmap, bar: &Toolbar, state: &State, p: &Palette) {
             Action::Redo => draw_icon(pixmap, Icon::Redo, *r, if state.can_redo { p.icon } else { p.icon_dim }),
             Action::Pin => draw_icon(pixmap, Icon::Pin, *r, p.icon),
             Action::Longshot => draw_icon(pixmap, Icon::Longshot, *r, p.icon),
+            Action::Studio => draw_icon(pixmap, Icon::Studio, *r, p.icon),
+            Action::Ocr => draw_ocr_icon(pixmap, *r, p.icon, ui),
             Action::Copy => draw_icon(pixmap, Icon::Copy, *r, p.icon),
             Action::Save => draw_icon(pixmap, Icon::Save, *r, p.icon),
             // OUT-2 / ADR 0041：快速保存（箭头落入托盘，与磁盘图标区分）
@@ -285,4 +287,43 @@ fn toggle_icon(pixmap: &mut Pixmap, icon: Icon, r: SelRect, on: bool, p: &Palett
         rounded_rect(pixmap, r, ui.f(5.0), p.accent_soft, None);
     }
     draw_icon(pixmap, icon, r, if on { p.accent } else { p.icon });
+}
+
+/// OCR 扫描框矢量图标（与图形编辑器工具栏同款）。
+fn draw_ocr_icon(pixmap: &mut Pixmap, r: SelRect, col: [u8; 4], ui: Ui) {
+    let (cx, cy) = (r.x as f32 + r.w as f32 * 0.5, r.y as f32 + r.h as f32 * 0.5);
+    let (hw, hh, arm) = (ui.f(7.5), ui.f(6.5), ui.f(3.2));
+    let mut pb = tiny_skia::PathBuilder::new();
+    pb.move_to(cx - hw, cy - hh + arm);
+    pb.line_to(cx - hw, cy - hh);
+    pb.line_to(cx - hw + arm, cy - hh);
+    pb.move_to(cx + hw - arm, cy - hh);
+    pb.line_to(cx + hw, cy - hh);
+    pb.line_to(cx + hw, cy - hh + arm);
+    pb.move_to(cx - hw, cy + hh - arm);
+    pb.line_to(cx - hw, cy + hh);
+    pb.line_to(cx - hw + arm, cy + hh);
+    pb.move_to(cx + hw - arm, cy + hh);
+    pb.line_to(cx + hw, cy + hh);
+    pb.line_to(cx + hw, cy + hh - arm);
+    if let Some(path) = pb.finish() {
+        let mut paint = tiny_skia::Paint::default();
+        paint.set_color_rgba8(col[0], col[1], col[2], col[3]);
+        paint.anti_alias = true;
+        let stroke = tiny_skia::Stroke {
+            width: ui.f(1.4).max(1.1),
+            ..Default::default()
+        };
+        pixmap.stroke_path(&path, &paint, &stroke, tiny_skia::Transform::identity(), None);
+    }
+    let spec = FontSpec::new(ui.f(7.5));
+    let (tw, th) = crate::render::text::measure("OCR", &spec);
+    crate::render::text::draw(
+        pixmap,
+        crate::editor::Point::new(cx - tw * 0.5, cy - th * 0.5),
+        "OCR",
+        &spec,
+        col,
+        tiny_skia::Transform::identity(),
+    );
 }

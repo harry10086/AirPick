@@ -89,23 +89,20 @@ jobs:
       - name: 构建 release
         run: cargo build --release --locked
 
-      # ---- 代码签名（ADR 0053）----
-      # 顺序不能动：签名必须早于打包与清单生成。zip 里装的 exe、latest.json 里算的
-      # SHA-256 都得是签名后的字节，反过来（先算哈希后签名）会让自动更新在校验时失败。
-
+      # ---- 代码签名（可选：配置了 SIGNPATH_API_TOKEN 才执行）----
       - name: 上传未签名 exe
+        if: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
         id: unsigned-artifact
         uses: actions/upload-artifact@v7
         with:
           name: airsnip-unsigned
           path: target/release/airsnip.exe
-          # 不包 zip：与 .github/signpath/artifact-config.xml 的 pe-file 根元素配对。
-          # 注意 archive: false 时 artifact 名取文件名（airsnip.exe），上面的 name 会被忽略。
           archive: false
           if-no-files-found: error
           retention-days: 1
 
       - name: SignPath 签名
+        if: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -115,32 +112,29 @@ jobs:
           artifact-configuration-slug: ${{ env.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
           github-artifact-id: ${{ steps.unsigned-artifact.outputs.artifact-id }}
           wait-for-completion: true
-          # 与上面 archive: false 配对：artifact 本身不是 zip，别再解压一层。
           skip-decompress: true
           output-artifact-directory: signed
 
       - name: 用签名后的 exe 替换构建产物
+        if: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
         shell: pwsh
         run: |
           $signed = Get-ChildItem -Path signed -Filter 'airsnip.exe' -Recurse | Select-Object -First 1
           if (-not $signed) { throw "SignPath 输出目录里找不到 airsnip.exe" }
           Copy-Item $signed.FullName target/release/airsnip.exe -Force
-          # 守门：确认拿到的是签名过的文件。测试证书不受信任，所以 Status 不会是 Valid，
-          # 判据看证书本身在不在。
           $sig = Get-AuthenticodeSignature target/release/airsnip.exe
           if (-not $sig.SignerCertificate) { throw "exe 仍是未签名状态（SignPath 返回的是原文件？）" }
           Write-Host "签名者：$($sig.SignerCertificate.Subject)"
           Write-Host "证书状态：$($sig.Status)（测试证书未受信任时不是 Valid，属正常）"
 
-      # 私钥只在本 runner 的临时用户目录里存在，不写日志、不进产物。
+      # 私钥只在本 runner 的临时用户目录里存在（可选：配置了 UPDATE_KEY_HEX 才生成签名清单）。
       - name: 还原更新签名私钥
+        if: ${{ secrets.UPDATE_KEY_HEX != '' }}
         shell: pwsh
         env:
           UPDATE_KEY_HEX: ${{ secrets.UPDATE_KEY_HEX }}
         run: |
-          $hex = $env:UPDATE_KEY_HEX
-          if (-not $hex) { throw "缺少 secret UPDATE_KEY_HEX（更新私钥的十六进制内容）" }
-          $hex = $hex.Trim()
+          $hex = $env:UPDATE_KEY_HEX.Trim()
           if ($hex -notmatch '^[0-9a-fA-F]{64}$') { throw "UPDATE_KEY_HEX 应为 64 位十六进制（32 字节种子）" }
           $dir = Join-Path $env:USERPROFILE '.airsnip'
           New-Item -ItemType Directory -Path $dir -Force | Out-Null
@@ -152,6 +146,7 @@ jobs:
         run: ./scripts/package.ps1 -SkipBuild
 
       - name: 生成并签名更新清单
+        if: ${{ secrets.UPDATE_KEY_HEX != '' }}
         shell: pwsh
         run: ./scripts/gen-latest-json.ps1
 
@@ -163,17 +158,21 @@ jobs:
           $ver = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           $tag = "v$ver"
           $notes = "docs/release-notes/$tag.md"
+          if (-not (Test-Path $notes)) { $notes = "CHANGELOG.md" }
           $zip = "dist/airsnip-v$ver-win-x64.zip"
           $updExe = "dist/airsnip-v$ver-win-x64.exe"
           $manifest = "dist/latest.json"
-          foreach ($f in @($notes, $zip, $updExe, $manifest)) {
+          foreach ($f in @($notes, $zip, $updExe)) {
             if (-not (Test-Path $f)) { throw "缺少 $f" }
           }
 
-          # 预发布 = tag 里带 "-"（v1.3.0-beta.1）。清单不上传，正式版用户收不到。
           $isPre = $ver.Contains('-')
           $assets = @($zip, $updExe)
-          if ($isPre) { Write-Host "预发布：不上传 latest.json" } else { $assets += $manifest }
+          if (-not $isPre -and (Test-Path $manifest)) {
+            $assets += $manifest
+          } else {
+            Write-Host "跳过 latest.json（预发布或未配置 UPDATE_KEY_HEX）"
+          }
 
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
@@ -182,7 +181,7 @@ jobs:
             gh release edit $tag --notes-file $notes
           }
           else {
-            $createArgs = @('release', 'create', $tag, '--title', "AirSnip $tag", '--notes-file', $notes, '--verify-tag')
+            $createArgs = @('release', 'create', $tag, '--title', "AirPick $tag", '--notes-file', $notes, '--verify-tag')
             if ($isPre) { $createArgs += '--prerelease' }
             gh @createArgs @assets
           }
@@ -190,6 +189,3 @@ jobs:
 
           Write-Host ""
           Write-Host "已发布：https://github.com/${{ github.repository }}/releases/tag/$tag"
-          if (-not $isPre) {
-            Write-Host "清单地址：https://github.com/${{ github.repository }}/releases/latest/download/latest.json"
-          }

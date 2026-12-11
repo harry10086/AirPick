@@ -209,10 +209,10 @@ fn about_page_paints_homepage_row() {
             .items
             .iter()
             .find_map(|it| match it {
-                Item::Row(r) if r.id == RowId::Homepage => Some(r),
+                Item::Row(r) if r.id == RowId::Repo => Some(r),
                 _ => None,
             })
-            .unwrap_or_else(|| panic!("{theme:?} 关于页应有「官网」行"));
+            .unwrap_or_else(|| panic!("{theme:?} 关于页应有「项目地址」行"));
         let label_rect = SelRect {
             x: row.rect.x + row.label_pad,
             y: row.rect.y,

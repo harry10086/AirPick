@@ -32,7 +32,7 @@ impl super::Overlay {
             vis: &self.visibility,
             second: self.second_row(),
             show_output: !self.locked_selection,
-            show_move: !self.locked_selection,
+            show_move: true,
         }
     }
 

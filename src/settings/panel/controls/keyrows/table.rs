@@ -9,7 +9,7 @@ use super::super::RowId;
 use super::{KeyGroup, KeyRowSpec};
 use crate::i18n::SettingsKey as K;
 /// 快捷键行元数据（顺序即界面顺序：**同组内相邻**，组与组之间由子页签分隔，ADR 0041）。
-pub const KEY_ROWS: [KeyRowSpec; 21] = [
+pub const KEY_ROWS: [KeyRowSpec; 24] = [
     // ── 子页签「截图」─────────────────────────────────────────────
     KeyRowSpec::hotkey(
         RowId::HotkeyShot,
@@ -20,6 +20,17 @@ pub const KEY_ROWS: [KeyRowSpec; 21] = [
         |cfg, vk, mods| {
             cfg.hotkey.screenshot_key = vk;
             cfg.hotkey.screenshot_modifiers = mods;
+        },
+    ),
+    KeyRowSpec::hotkey(
+        RowId::HotkeyWhiteboard,
+        K::KeyWhiteboard,
+        KeyGroup::Capture,
+        true,
+        |hk, _| (hk.whiteboard_key, hk.whiteboard_modifiers),
+        |cfg, vk, mods| {
+            cfg.hotkey.whiteboard_key = vk;
+            cfg.hotkey.whiteboard_modifiers = mods;
         },
     ),
     KeyRowSpec::hotkey(
@@ -100,6 +111,22 @@ pub const KEY_ROWS: [KeyRowSpec; 21] = [
         KeyGroup::Output,
         |hk, _| (hk.longshot_key, 0),
         |cfg, vk, _| cfg.hotkey.longshot_key = vk,
+    ),
+    // 打开图形编辑器键（默认 E，覆盖层内按下即进入独立图形编辑器）
+    KeyRowSpec::plain(
+        RowId::HotkeyStudio,
+        K::SlotStudio,
+        KeyGroup::Output,
+        |hk, _| (hk.studio_key, 0),
+        |cfg, vk, _| cfg.hotkey.studio_key = vk,
+    ),
+    // 离线 OCR 文字识别键（默认 O）
+    KeyRowSpec::plain(
+        RowId::HotkeyOcr,
+        K::SlotOcr,
+        KeyGroup::Output,
+        |hk, _| (hk.ocr_key, 0),
+        |cfg, vk, _| cfg.hotkey.ocr_key = vk,
     ),
     // ── 子页签「工具」─────────────────────────────────────────────
     // ADR 0036：移动（指针）键排在工具键之前——它才是框选完成后的缺省态

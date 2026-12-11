@@ -157,6 +157,42 @@ pub fn measure(text: &str, spec: &FontSpec) -> (f32, f32) {
     measure_wrapped(text, spec, None)
 }
 
+/// 竖排文本单元格步距 `(col_w, step_y)`。
+pub fn vertical_cell(spec: &FontSpec) -> (f32, f32) {
+    ((spec.size * 1.15).ceil().max(8.0), (spec.size * 1.12).ceil().max(8.0))
+}
+
+/// 测量竖向排版文本尺寸（每列自上而下排字，`\n` 换列）。
+pub fn measure_vertical(text: &str, spec: &FontSpec) -> (f32, f32) {
+    let (col_w, step_y) = vertical_cell(spec);
+    let mut cols = 0usize;
+    let mut max_rows = 0usize;
+    for col in text.split('\n') {
+        cols += 1;
+        max_rows = max_rows.max(col.chars().count());
+    }
+    (cols.max(1) as f32 * col_w, max_rows.max(1) as f32 * step_y)
+}
+
+/// 按对象样式（含竖排标志）重测文本或序号几何缓存。
+pub fn remeasure_obj(obj: &mut crate::editor::Object) {
+    if obj.style.text_vertical
+        && let Kind::Text {
+            text,
+            font_size,
+            font_family,
+            bold,
+            italic,
+            size,
+            ..
+        } = &mut obj.kind
+    {
+        *size = measure_vertical(text, &FontSpec::from_parts(font_family, *font_size, *bold, *italic));
+    } else {
+        remeasure(&mut obj.kind);
+    }
+}
+
 /// 光标相对文字左上角的偏移 `(dx, top)`：`char_index` 是 `char` 下标（内部换成 UTF-16 码元）。
 ///
 /// 走 `HitTestTextPosition` 而不是自己量宽 —— 软换行（issue #221）没有 `\n` 可数，
@@ -221,7 +257,7 @@ pub fn remeasure(kind: &mut Kind) {
 }
 
 mod draw;
-pub(crate) use draw::{draw, draw_wrapped};
+pub(crate) use draw::{draw, draw_vertical, draw_wrapped};
 
 #[cfg(test)]
 mod tests {

@@ -15,12 +15,21 @@ use super::mask;
 pub fn bake_objects(pixmap: &mut Pixmap, objects: &[Object], origin: (i32, i32)) {
     let transform = Transform::from_translate(-origin.0 as f32, -origin.1 as f32);
     if objects.iter().any(|o| matches!(o.kind, Kind::Glow { .. })) {
-        // 备份原图，暗化后用于恢复 Glow 区域
+        // 备份原图，按聚光对比度暗化后恢复各 Glow 区域（支持矩形 / 圆形聚光）
         let backup = pixmap.clone();
-        dim_all(pixmap, 255 - 120);
+        let dim = objects
+            .iter()
+            .rev()
+            .find_map(|o| matches!(o.kind, Kind::Glow { .. }).then_some(o.style.glow_dim))
+            .unwrap_or(120);
+        dim_all(pixmap, 255 - dim as u32);
         for obj in objects {
             if let Kind::Glow { a, b, corner } = &obj.kind {
-                restore_rect(pixmap, &backup, *a, *b, *corner, origin);
+                if obj.style.glow_ellipse {
+                    restore_ellipse(pixmap, &backup, *a, *b, origin);
+                } else {
+                    restore_rect(pixmap, &backup, *a, *b, *corner, origin);
+                }
             }
         }
     }
@@ -73,6 +82,49 @@ fn restore_rect(dst: &mut Pixmap, src: &Pixmap, a: Point, b: Point, corner: f32,
     }
     let buf = mask::copy_region(src, region);
     mask::blend_compact(dst, &buf, region, rect, r);
+}
+
+/// 圆形/椭圆聚光灯恢复（带边缘抗锯齿过渡，STUDIO-8）。
+fn restore_ellipse(dst: &mut Pixmap, src: &Pixmap, a: Point, b: Point, origin: (i32, i32)) {
+    let (x0f, y0f) = (a.x.min(b.x) - origin.0 as f32, a.y.min(b.y) - origin.1 as f32);
+    let (x1f, y1f) = (a.x.max(b.x) - origin.0 as f32, a.y.max(b.y) - origin.1 as f32);
+    let (rx, ry) = ((x1f - x0f) * 0.5, (y1f - y0f) * 0.5);
+    if rx < 0.5 || ry < 0.5 {
+        return;
+    }
+    let (cx, cy) = ((x0f + x1f) * 0.5, (y0f + y1f) * 0.5);
+    let (w, h) = (dst.width() as i32, dst.height() as i32);
+    let x0 = (x0f.floor() as i32).clamp(0, w);
+    let y0 = (y0f.floor() as i32).clamp(0, h);
+    let x1 = (x1f.ceil() as i32).clamp(0, w);
+    let y1 = (y1f.ceil() as i32).clamp(0, h);
+    let stride = dst.width() as usize;
+    let sdata = src.data();
+    let ddata = dst.data_mut();
+    let aa = 1.0 / rx.min(ry).max(1.0);
+    for y in y0..y1 {
+        let dy = ((y as f32 + 0.5) - cy) / ry;
+        let dy2 = dy * dy;
+        let row = y as usize * stride;
+        for x in x0..x1 {
+            let dx = ((x as f32 + 0.5) - cx) / rx;
+            let d = (dx * dx + dy2).sqrt();
+            if d >= 1.0 + aa {
+                continue;
+            }
+            let cov = if d <= 1.0 - aa {
+                1.0
+            } else {
+                ((1.0 + aa - d) / (2.0 * aa)).clamp(0.0, 1.0)
+            };
+            let off = (row + x as usize) * 4;
+            for c in 0..4 {
+                let s = sdata[off + c] as f32;
+                let cur = ddata[off + c] as f32;
+                ddata[off + c] = (cur + (s - cur) * cov).round() as u8;
+            }
+        }
+    }
 }
 
 #[cfg(test)]

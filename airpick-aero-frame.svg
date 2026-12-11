@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="AirPick Icon">
+  <defs>
+    <linearGradient id="airpick-bg" x1="12%" y1="6%" x2="88%" y2="94%">
+      <stop offset="0%" stop-color="#10B981" />
+      <stop offset="100%" stop-color="#047857" />
+    </linearGradient>
+    <linearGradient id="airpick-rim" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.48" />
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.18" />
+    </linearGradient>
+    <radialGradient id="airpick-sheen" cx="50%" cy="20%" r="70%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <filter id="airpick-shadow" x="-12%" y="-12%" width="124%" height="128%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#020617" flood-opacity="0.18" />
+    </filter>
+  </defs>
+  
+      <clipPath id="airpick-clip"><path d="M 256 24 C 398 24 488 24 488 256 C 488 488 398 488 256 488 C 114 488 24 488 24 256 C 24 24 114 24 256 24 Z" /></clipPath>
+      <g clip-path="url(#airpick-clip)">
+        <path d="M 256 24 C 398 24 488 24 488 256 C 488 488 398 488 256 488 C 114 488 24 488 24 256 C 24 24 114 24 256 24 Z" fill="url(#airpick-bg)" />
+        <ellipse cx="256" cy="128" rx="188" ry="120" fill="url(#airpick-sheen)" opacity="0.34" />
+      </g>
+      <path d="M 256 24 C 398 24 488 24 488 256 C 488 488 398 488 256 488 C 114 488 24 488 24 256 C 24 24 114 24 256 24 Z" fill="none" stroke="url(#airpick-rim)" stroke-width="4" />
+    
+  <g transform="translate(256 256) scale(1.000) translate(-256 -256)" filter="url(#airpick-shadow)">
+    
+          <!-- Three bold viewfinder brackets framing an open top-right takeoff channel -->
+          <g fill="none" stroke="#FFFFFF" stroke-width="34" stroke-linecap="round" stroke-linejoin="round">
+            <!-- Top-left corner -->
+            <path d="M 112 198 V 142 A 30 30 0 0 1 142 112 H 198" />
+            <!-- Bottom-left corner -->
+            <path d="M 112 314 V 370 A 30 30 0 0 0 142 400 H 198" />
+            <!-- Bottom-right corner -->
+            <path d="M 400 314 V 370 A 30 30 0 0 1 370 400 H 314" />
+          </g>
+          <!-- Soaring Aero Paper Dart breaking out toward top-right -->
+          <g>
+            <!-- Upper crisp wing -->
+            <path d="M 402 110 L 166 206 L 254 256 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="10" stroke-linejoin="round" />
+            <!-- Lower shaded fold wing -->
+            <path d="M 402 110 L 254 256 L 306 346 Z" fill="#A7F3D0" stroke="#A7F3D0" stroke-width="10" stroke-linejoin="round" />
+            <!-- Subtle geometric wing crease for origami depth -->
+            <path d="M 402 110 L 254 256 L 244 294 Z" fill="#047857" opacity="0.22" />
+          </g>
+          <!-- Vivid Pick focal pinpoint anchoring lower-left diagonal -->
+          <circle cx="182" cy="330" r="24" fill="#FEF08A" />
+        
+  </g>
+  
+</svg>

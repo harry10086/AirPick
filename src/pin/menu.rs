@@ -9,6 +9,7 @@ use windows::core::PCWSTR;
 use super::window::PinWindow;
 
 const IDM_PIN_EDIT: usize = 41005;
+const IDM_PIN_OCR: usize = 41006;
 const IDM_PIN_COPY: usize = 41001;
 const IDM_PIN_SAVE: usize = 41002;
 const IDM_PIN_CLOSE: usize = 41003;
@@ -22,6 +23,7 @@ pub(super) fn on_context_menu(win: &mut PinWindow) {
     // 不能再用编译期常量 `w!("编辑")`。先全部构造好，再逐个传指针（串要活到调用结束）。
     let labels = [
         O::PinMenuEdit.text(),
+        crate::i18n::StudioKey::TipOcr.text(),
         O::PinMenuCopy.text(),
         O::PinMenuSave.text(),
         O::PinMenuClose.text(),
@@ -34,11 +36,12 @@ pub(super) fn on_context_menu(win: &mut PinWindow) {
         let menu = CreatePopupMenu().ok();
         let Some(menu) = menu else { return };
         let _ = AppendMenuW(menu, MF_STRING, IDM_PIN_EDIT, PCWSTR(labels[0].as_ptr()));
-        let _ = AppendMenuW(menu, MF_STRING, IDM_PIN_COPY, PCWSTR(labels[1].as_ptr()));
-        let _ = AppendMenuW(menu, MF_STRING, IDM_PIN_SAVE, PCWSTR(labels[2].as_ptr()));
+        let _ = AppendMenuW(menu, MF_STRING, IDM_PIN_OCR, PCWSTR(labels[1].as_ptr()));
+        let _ = AppendMenuW(menu, MF_STRING, IDM_PIN_COPY, PCWSTR(labels[2].as_ptr()));
+        let _ = AppendMenuW(menu, MF_STRING, IDM_PIN_SAVE, PCWSTR(labels[3].as_ptr()));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
-        let _ = AppendMenuW(menu, MF_STRING, IDM_PIN_CLOSE, PCWSTR(labels[3].as_ptr()));
-        let _ = AppendMenuW(menu, MF_STRING, IDM_PIN_CLOSE_ALL, PCWSTR(labels[4].as_ptr()));
+        let _ = AppendMenuW(menu, MF_STRING, IDM_PIN_CLOSE, PCWSTR(labels[4].as_ptr()));
+        let _ = AppendMenuW(menu, MF_STRING, IDM_PIN_CLOSE_ALL, PCWSTR(labels[5].as_ptr()));
         let cmd = TrackPopupMenu(
             menu,
             TPM_LEFTALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD,
@@ -54,6 +57,11 @@ pub(super) fn on_context_menu(win: &mut PinWindow) {
     match selected {
         // 进入标注编辑（ADR 0028，issue #56）：与贴图内按空格等价
         IDM_PIN_EDIT => super::request_edit(hwnd),
+        IDM_PIN_OCR => {
+            if let Some(pm) = win.export_content() {
+                crate::ocr::open_for_pixmap(pm);
+            }
+        }
         IDM_PIN_COPY => {
             if let Some(pm) = win.export_content() {
                 std::thread::spawn(move || {

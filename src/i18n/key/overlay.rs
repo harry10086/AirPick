@@ -26,6 +26,8 @@ keys!(
         TipRedo,
         TipPin,
         TipLongshot,
+        TipStudio,
+        TipOcr,
         TipCopy,
         /// 「另存为」——与快捷键页的 `KeySave`（保存）区分。
         TipSave,

@@ -18,6 +18,7 @@ pub enum Key {
     Overlay(OverlayKey),
     App(AppKey),
     Longshot(LongshotKey),
+    Studio(StudioKey),
 }
 
 impl Key {
@@ -30,6 +31,7 @@ impl Key {
             .chain(OverlayKey::ALL.iter().copied().map(Key::Overlay))
             .chain(AppKey::ALL.iter().copied().map(Key::App))
             .chain(LongshotKey::ALL.iter().copied().map(Key::Longshot))
+            .chain(StudioKey::ALL.iter().copied().map(Key::Studio))
     }
 }
 
@@ -60,11 +62,13 @@ mod app;
 mod longshot;
 mod overlay;
 mod settings;
+mod studio;
 
 pub use app::AppKey;
 pub use longshot::LongshotKey;
 pub use overlay::OverlayKey;
 pub use settings::SettingsKey;
+pub use studio::StudioKey;
 
 #[cfg(test)]
 mod tests {
@@ -76,7 +80,11 @@ mod tests {
     fn all_keys_are_listed_once() {
         assert_eq!(
             Key::all().count(),
-            SettingsKey::ALL.len() + OverlayKey::ALL.len() + AppKey::ALL.len() + LongshotKey::ALL.len()
+            SettingsKey::ALL.len()
+                + OverlayKey::ALL.len()
+                + AppKey::ALL.len()
+                + LongshotKey::ALL.len()
+                + StudioKey::ALL.len()
         );
         let mut seen = std::collections::HashSet::new();
         for k in SettingsKey::ALL {

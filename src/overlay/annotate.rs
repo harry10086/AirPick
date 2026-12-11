@@ -182,6 +182,8 @@ impl super::Overlay {
             toolbar::Action::Pin => return self.on_pin(),
             // M4：长截图按钮 → 选区作为视口进入拼接（不复绘）
             toolbar::Action::Longshot => return self.on_longshot(),
+            toolbar::Action::Studio => return self.on_studio(),
+            toolbar::Action::Ocr => return self.on_ocr(),
             // OUT-1：复制按钮 → 复制到剪贴板并关闭覆盖层（不复绘）
             toolbar::Action::Copy => return self.on_copy(),
             // OUT-2：保存按钮 → 弹另存为对话框并关闭覆盖层（不复绘）
@@ -279,6 +281,16 @@ impl super::Overlay {
         self.cancelled = true;
         unsafe {
             let _ = PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
+        }
+    }
+
+    /// OCR-1：对当前选区执行离线文字识别与翻译，并关闭覆盖层。
+    pub(super) fn on_ocr(&mut self) {
+        let Some(sel) = self.selection else { return };
+        if let Some(pm) = self.baked_selection(sel) {
+            crate::ocr::open_for_pixmap(pm);
+            self.cancelled = true;
+            self.close();
         }
     }
 

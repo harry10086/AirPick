@@ -81,15 +81,14 @@ pub fn draw_object_with(pixmap: &mut Pixmap, obj: &Object, transform: Transform)
             italic,
             wrap,
             ..
-        } => text::draw_wrapped(
-            pixmap,
-            *pos,
-            text,
-            &text::FontSpec::from_parts(font_family, *font_size, *bold, *italic),
-            obj.style.color,
-            transform,
-            *wrap,
-        ),
+        } => {
+            let spec = text::FontSpec::from_parts(font_family, *font_size, *bold, *italic);
+            if obj.style.text_vertical {
+                text::draw_vertical(pixmap, *pos, text, &spec, obj.style.color, transform);
+            } else {
+                text::draw_wrapped(pixmap, *pos, text, &spec, obj.style.color, transform, *wrap);
+            }
+        }
         Kind::Highlight { a, b, corner } => region::draw_highlight(pixmap, *a, *b, *corner, &obj.style, transform),
         Kind::Blur { a, b, radius, corner } => region::draw_blur(pixmap, *a, *b, *radius, *corner, transform),
         // 聚光高亮：不在底图上涂色，效果由「选区暗化 + 区域恢复原图亮度」的渲染管线提供
@@ -105,6 +104,9 @@ pub fn draw_object_with(pixmap: &mut Pixmap, obj: &Object, transform: Transform)
         Kind::Freehand { pts } => stroke::draw_freehand(pixmap, pts.as_slice(), &obj.style, transform),
         // EDT-23 水印：文字 / 图片、单个 / 45° 平铺、旋转与透明度（见 watermark）
         Kind::Watermark { .. } => watermark::draw(pixmap, obj, transform, full_clip(pixmap)),
+        // STUDIO-2 方块马赛克与子图图层
+        Kind::Pixelate { a, b, block, corner } => region::draw_pixelate(pixmap, *a, *b, *block, *corner, transform),
+        Kind::Sticker { a, b, image } => region::draw_sticker(pixmap, *a, *b, &image.0, transform),
     }
 }
 
@@ -208,37 +210,110 @@ fn draw_arrow(pixmap: &mut Pixmap, from: Point, c1: Point, c2: Point, to: Point,
     let base = Point::new(to.x - ux * head, to.y - uy * head);
     let paint = paint_of(style, from, to);
 
-    // 线身：截断在头部三角的边界（底边或侧边）上，避免弯曲时与头部脱开或穿出三角侧面（EDT-3a）；
-    // 末端沿曲线在截断点的切线方向再深入「线宽一半 + 1px」，保证粗线也能完全没入三角，
-    // 不留下接缝（细线时代的固定 0.5px 深入对粗线不足）。
+    // 线身截断：终点在头部底边截断；双向箭头时起点同样沿反向截断，避免粗线身穿出起点箭尖！
     let t0 =
         head_entry_t(from, c1, c2, to, base, (ux, uy), head, half).unwrap_or_else(|| t_at_arc_from_end(&pts, head));
-    let seg = split_left(from, c1, c2, to, t0);
-    let (tx, ty) = {
-        // 截断点处曲线的切线方向（切线与箭头方向不一致时，沿切线深入才不会滑出三角）
-        let (dx, dy) = (seg[3].x - seg[2].x, seg[3].y - seg[2].y);
-        let len = (dx * dx + dy * dy).sqrt();
-        if len > 1e-6 { (dx / len, dy / len) } else { (ux, uy) }
+    let mut seg = split_left(from, c1, c2, to, t0);
+    let deep = match style.arrow_head {
+        crate::editor::ArrowHead::Open => 0.0,
+        crate::editor::ArrowHead::Concave => (style.width * 0.25).max(0.5),
+        crate::editor::ArrowHead::Solid => (style.width * 0.5 + 1.0).max(1.0),
     };
-    let deep = (style.width * 0.5 + 1.0).max(1.0);
-    let line_end = Point::new(seg[3].x + tx * deep, seg[3].y + ty * deep);
+    let (tx, ty) = normalize(seg[3].x - seg[2].x, seg[3].y - seg[2].y).unwrap_or((ux, uy));
+    seg[3] = Point::new(seg[3].x + tx * deep, seg[3].y + ty * deep);
+
+    let (sx, sy) = normalize(from.x - c1.x, from.y - c1.y)
+        .or_else(|| normalize(from.x - to.x, from.y - to.y))
+        .unwrap_or((-ux, -uy));
+    let sbase = Point::new(from.x - sx * head, from.y - sy * head);
+    if style.arrow_tail == crate::editor::ArrowTail::Arrow && total > head * 2.2 {
+        // 反转曲线后用同一套 split_left 截断起点端，彻底消除起点线头穿出箭尖
+        let rpts: Vec<Point> = pts.iter().copied().rev().collect();
+        let ts = head_entry_t(seg[3], seg[2], seg[1], seg[0], sbase, (sx, sy), head, half)
+            .unwrap_or_else(|| t_at_arc_from_end(&rpts, head));
+        let rseg = split_left(seg[3], seg[2], seg[1], seg[0], ts);
+        let (stx, sty) = normalize(rseg[3].x - rseg[2].x, rseg[3].y - rseg[2].y).unwrap_or((sx, sy));
+        seg = [
+            Point::new(rseg[3].x + stx * deep, rseg[3].y + sty * deep),
+            rseg[2],
+            rseg[1],
+            rseg[0],
+        ];
+    }
+
     let mut line = PathBuilder::new();
-    line.move_to(from.x, from.y);
-    line.cubic_to(seg[1].x, seg[1].y, seg[2].x, seg[2].y, line_end.x, line_end.y);
+    line.move_to(seg[0].x, seg[0].y);
+    line.cubic_to(seg[1].x, seg[1].y, seg[2].x, seg[2].y, seg[3].x, seg[3].y);
     if let Some(path) = line.finish() {
         let stroke = stroke_of(style, LineCap::Butt, LineJoin::Miter);
         pixmap.stroke_path(&path, &paint, &stroke, tr, None);
     }
 
-    // 箭头三角（填充），底边垂直于终点切线
-    let (px, py) = (-uy, ux);
-    let mut tri = PathBuilder::new();
-    tri.move_to(to.x, to.y);
-    tri.line_to(base.x + px * half, base.y + py * half);
-    tri.line_to(base.x - px * half, base.y - py * half);
-    tri.close();
-    if let Some(path) = tri.finish() {
-        pixmap.fill_path(&path, &paint, FillRule::Winding, tr, None);
+    draw_arrow_head(pixmap, to, base, (ux, uy), head, half, style, &paint, tr);
+    match style.arrow_tail {
+        crate::editor::ArrowTail::Arrow => {
+            draw_arrow_head(pixmap, from, sbase, (sx, sy), head, half, style, &paint, tr)
+        }
+        crate::editor::ArrowTail::Dot => {
+            let r = (style.width * 1.4).max(4.5);
+            if let Some(dot) = PathBuilder::from_circle(from.x, from.y, r) {
+                pixmap.fill_path(&dot, &paint, FillRule::Winding, tr, None);
+            }
+        }
+        crate::editor::ArrowTail::None => {}
+    }
+}
+
+fn draw_arrow_head(
+    pixmap: &mut Pixmap,
+    tip: Point,
+    base: Point,
+    dir: (f32, f32),
+    head: f32,
+    half: f32,
+    style: &Style,
+    paint: &tiny_skia::Paint,
+    tr: Transform,
+) {
+    let (px, py) = (-dir.1, dir.0);
+    match style.arrow_head {
+        crate::editor::ArrowHead::Open => {
+            let mut v = PathBuilder::new();
+            v.move_to(base.x + px * half, base.y + py * half);
+            v.line_to(tip.x, tip.y);
+            v.line_to(base.x - px * half, base.y - py * half);
+            if let Some(path) = v.finish() {
+                let stroke = Stroke {
+                    width: style.width.max(1.5),
+                    line_cap: LineCap::Round,
+                    line_join: LineJoin::Round,
+                    ..Default::default()
+                };
+                pixmap.stroke_path(&path, paint, &stroke, tr, None);
+            }
+        }
+        crate::editor::ArrowHead::Concave => {
+            // 内弧燕尾箭头：底边中点向箭尖方向凹进 28%
+            let notch = Point::new(base.x + dir.0 * head * 0.28, base.y + dir.1 * head * 0.28);
+            let mut tri = PathBuilder::new();
+            tri.move_to(tip.x, tip.y);
+            tri.line_to(base.x + px * half * 1.1, base.y + py * half * 1.1);
+            tri.quad_to(notch.x, notch.y, base.x - px * half * 1.1, base.y - py * half * 1.1);
+            tri.close();
+            if let Some(path) = tri.finish() {
+                pixmap.fill_path(&path, paint, FillRule::Winding, tr, None);
+            }
+        }
+        crate::editor::ArrowHead::Solid => {
+            let mut tri = PathBuilder::new();
+            tri.move_to(tip.x, tip.y);
+            tri.line_to(base.x + px * half, base.y + py * half);
+            tri.line_to(base.x - px * half, base.y - py * half);
+            tri.close();
+            if let Some(path) = tri.finish() {
+                pixmap.fill_path(&path, paint, FillRule::Winding, tr, None);
+            }
+        }
     }
 }
 

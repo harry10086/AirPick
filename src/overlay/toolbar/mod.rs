@@ -140,6 +140,10 @@ pub enum Action {
     Pin,
     /// M4：把当前选区作为滚动视口，进入长截图拼接（长截图键同效，默认 S）。
     Longshot,
+    /// STUDIO-2：送入独立图形编辑器（E 键同效）。
+    Studio,
+    /// OCR-1：对当前选区执行离线文字识别与翻译（O 键同效）。
+    Ocr,
     /// OUT-1：复制选区到剪贴板（Enter / Ctrl+C 同效）。
     Copy,
     /// OUT-2：按配置的目录与格式保存（Ctrl+S 同效）。
@@ -508,7 +512,7 @@ mod tests {
         }
         // 元素顺序与数量（EDT-7 工具栏结构 + ADR 0036 移动按钮 + EDT-4 第二行）
         let actions: Vec<Action> = bar.hits.iter().map(|(_, a)| *a).collect();
-        assert_eq!(actions.len(), 30);
+        assert_eq!(actions.len(), 32);
         // ADR 0036：「移动」排在工具组首位，框选完成后高亮的就是它
         assert_eq!(actions[0], Action::Move);
         assert_eq!(actions[1..12], Tool::ALL.map(Action::Tool));
@@ -524,12 +528,14 @@ mod tests {
         assert_eq!(actions[18], Action::Redo);
         assert_eq!(actions[19], Action::Pin);
         assert_eq!(actions[20], Action::Longshot);
-        assert_eq!(actions[21], Action::Copy);
-        assert_eq!(actions[22], Action::Save);
+        assert_eq!(actions[21], Action::Studio);
+        assert_eq!(actions[22], Action::Ocr);
+        assert_eq!(actions[23], Action::Copy);
+        assert_eq!(actions[24], Action::Save);
         // OUT-2 / ADR 0041：文件组末尾新增快速保存
-        assert_eq!(actions[23], Action::QuickSave);
+        assert_eq!(actions[25], Action::QuickSave);
         assert_eq!(
-            actions[24..],
+            actions[26..],
             [
                 Action::FontPick,
                 Action::ToggleBold,
@@ -547,7 +553,7 @@ mod tests {
         let bar = layout(sel(100, 100, 400, 300), 2560, 1440, &all(), false, base());
         assert!(bar.second.is_none());
         assert_eq!(bar.rect.h, base().px(H_BASE));
-        assert_eq!(bar.hits.len(), 24);
+        assert_eq!(bar.hits.len(), 26);
     }
 
     /// 隐藏的元素不再有命中区，工具栏宽度随之变窄（R1/R2）。
@@ -646,7 +652,14 @@ mod tests {
         let edit = layout_ex(s, 2560, 1440, &editing, base()).expect("应有工具栏");
         let is_output = |a: &Action| matches!(a, Action::Pin | Action::Longshot);
         assert!(full.hits.iter().any(|(_, a)| *a == Action::Pin));
-        assert!(!edit.hits.iter().any(|(_, a)| is_output(a)), "编辑模式不应有输出组");
+        assert!(
+            !edit.hits.iter().any(|(_, a)| is_output(a)),
+            "编辑模式不应有贴图/长截图"
+        );
+        assert!(
+            edit.hits.iter().any(|(_, a)| *a == Action::Studio),
+            "编辑模式应提供图形编辑器入口"
+        );
         assert!(edit.hits.iter().any(|(_, a)| *a == Action::Copy));
         assert!(edit.hits.iter().any(|(_, a)| *a == Action::Save));
         // 少了两个按钮，工具栏更窄

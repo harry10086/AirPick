@@ -231,6 +231,11 @@ impl super::super::Overlay {
             // 但**窗口**那一块（半亮区）没有装饰、也不在选区脏区里（ADR 0039 三档亮度）：
             // 选区内已回贴原图，选区外要回到暗图，否则标题栏 / 状态栏会一直是半亮。
             self.repaint_snap(None, None, [window, None], true);
+            if self.auto_open_studio && !self.locked_selection {
+                self.on_studio();
+            } else if !self.locked_selection {
+                self.auto_copy_selection();
+            }
             return;
         }
         // 对象内部「单击」（未拖出阈值）：退化为选中，不画任何东西（ADR 0023 §3）
@@ -253,6 +258,7 @@ impl super::super::Overlay {
             self.commit_draft();
             return;
         }
+        let was_selecting = self.phase == Phase::Selecting;
         self.drag = None;
         let new = match self.selection {
             Some(sel) if sel.w < 2 || sel.h < 2 => None, // 误触，放弃
@@ -266,6 +272,13 @@ impl super::super::Overlay {
             }
         };
         self.set_selection(new);
+        if was_selecting && new.is_some() && !self.locked_selection {
+            if self.auto_open_studio {
+                self.on_studio();
+            } else {
+                self.auto_copy_selection();
+            }
+        }
     }
 
     /// 双击（EDT-3 / EDT-4 / M3 / ADR 0036）：命中对象 → 编辑文本 / 恢复直线；命中色块 → 改色面板；
@@ -295,6 +308,7 @@ impl super::super::Overlay {
             match self.double_click {
                 crate::settings::DoubleClickAction::Copy => self.finish_output(),
                 crate::settings::DoubleClickAction::Pin => self.on_pin(),
+                crate::settings::DoubleClickAction::Studio => self.on_studio(),
             }
         }
     }

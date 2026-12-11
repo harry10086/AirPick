@@ -41,8 +41,8 @@ impl App {
                 vis: &self.config.toolbar,
                 second: crate::overlay::toolbar::SecondRow::Text,
                 show_output: false,
-                // 贴图编辑模式选区锁定：没有「移动」按钮
-                show_move: false,
+                // 贴图编辑模式同样保留「移动元素」按钮，方便挪动已画标注
+                show_move: true,
             },
             ui,
         );
@@ -90,6 +90,8 @@ impl App {
             palette: crate::theme::palette(crate::theme::resolve(self.config.theme)),
             tool_keys: self.config.tool_keys.clone(),
             longshot_key: self.config.hotkey.longshot_key,
+            studio_key: self.config.hotkey.studio_key,
+            ocr_key: self.config.hotkey.ocr_key,
             // 贴图编辑模式选区锁定（ADR 0028），快速选区天然不生效；照配置传即可
             fullscreen_key: self.config.hotkey.fullscreen_key,
             last_area_key: self.config.hotkey.last_area_key,
@@ -106,6 +108,8 @@ impl App {
             recapture_key: crate::settings::UNBOUND,
             recapture_modifiers: 0,
             double_click: self.config.double_click_action,
+            auto_open_studio: false,
+            auto_copy: self.config.auto_copy_on_capture,
             // 贴图编辑模式选区锁定（ADR 0028），吸附天然不生效；照配置传即可
             window_snap: self.config.window_snap,
             control_snap: self.config.control_snap,
@@ -127,12 +131,21 @@ impl App {
                 target: pin.0 as usize,
             }),
         };
+        let studio_opts = self.studio_opts();
         std::thread::spawn(move || {
             let hinstance = HINSTANCE(hinstance as *mut _);
             let main_hwnd = HWND(main_hwnd as *mut _);
-            let _ = crate::overlay::run(cap, opts, hinstance, main_hwnd);
+            if let crate::overlay::OverlayResult::Studio(pixmap, objects) =
+                crate::overlay::run(cap, opts, hinstance, main_hwnd)
+            {
+                let title = crate::i18n::fill(
+                    crate::i18n::StudioKey::CaptureTab.text(),
+                    &[("n", &crate::output::timestamped_filename("png"))],
+                );
+                crate::studio::open_with_doc(hinstance, main_hwnd, studio_opts, pixmap, objects, title);
+            }
             OVERLAY_RUNNING.store(false, Ordering::Release);
-            // 请求主线程重注册贴图热键；若未走完成消息（取消/复制/保存），恢复贴图显示
+            // 请求主线程重注册贴图热键；若未走完成消息（取消/复制/保存/转编辑器），恢复贴图显示
             let _ = unsafe { PostMessageW(Some(main_hwnd), WM_OVERLAY_DONE, WPARAM(0), LPARAM(0)) };
         });
     }

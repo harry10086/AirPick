@@ -207,7 +207,7 @@ impl super::super::Overlay {
                         filled: *filled,
                     },
                     // 手绘已在上面的原地追加分支处理；文本不经草稿拖拽（Text 工具走输入状态机）
-                    Kind::Freehand { .. } | Kind::Text { .. } => return,
+                    Kind::Freehand { .. } | Kind::Text { .. } | Kind::Pixelate { .. } | Kind::Sticker { .. } => return,
                     // EDT-23 水印：更新对角点（图片保比例见 `draft_water`）
                     Kind::Watermark { .. } => match super::draft_water::update(&draft.kind, end) {
                         Some(kind) => kind,

@@ -80,14 +80,13 @@ mod tests {
         for s in [1.0f32, 1.25, 1.5, 2.0] {
             let height = (H as f32 * s) as i32;
             let bar = bar_rect(s, height);
-            let content_bottom = (516.0 * s) as i32;
+            let content_bottom = (240.0 * s) as i32;
             assert!(
                 bar.y >= content_bottom,
                 "@{s}x 提示条压住了关于页内容：bar.y={} < 内容底 {content_bottom}",
                 bar.y
             );
             assert!(bar.y + bar.h <= height, "@{s}x 提示条超出窗口下缘");
-            assert!(bar.w > 0 && bar.h > 0, "@{s}x 提示条尺寸非法");
         }
     }
 

@@ -176,6 +176,13 @@ impl super::Overlay {
                         }
                     }
                 }
+                Kind::Pixelate { block, .. } => {
+                    let next = (*block + step as f32 * 2.0).clamp(4.0, 64.0);
+                    let diff = (next - *block).abs() > 1e-3;
+                    *block = next;
+                    diff
+                }
+                Kind::Sticker { .. } => false,
             };
             // 非文本对象与未变字号下 remeasure 无操作
             if changed {

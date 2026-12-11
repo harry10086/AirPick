@@ -5,8 +5,10 @@ mod app;
 mod longshot;
 mod overlay;
 mod settings;
+mod studio;
 
 pub(in crate::i18n) use app::app;
 pub(super) use longshot::longshot;
 pub(super) use overlay::overlay;
 pub(super) use settings::settings;
+pub(in crate::i18n) use studio::studio;

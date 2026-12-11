@@ -20,9 +20,13 @@ pub(in crate::overlay) fn has_stroke(kind: &Kind) -> bool {
     match kind {
         Kind::Rect { filled, .. } | Kind::Ellipse { filled, .. } => !*filled,
         Kind::Arrow { .. } | Kind::Line { .. } | Kind::Freehand { .. } | Kind::Number { .. } => true,
-        Kind::Text { .. } | Kind::Highlight { .. } | Kind::Blur { .. } | Kind::Glow { .. } | Kind::Watermark { .. } => {
-            false
-        }
+        Kind::Text { .. }
+        | Kind::Highlight { .. }
+        | Kind::Blur { .. }
+        | Kind::Glow { .. }
+        | Kind::Watermark { .. }
+        | Kind::Pixelate { .. }
+        | Kind::Sticker { .. } => false,
     }
 }
 

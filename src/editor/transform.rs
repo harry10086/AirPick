@@ -22,7 +22,9 @@ impl Kind {
             Kind::Rect { a, b, .. }
             | Kind::Highlight { a, b, .. }
             | Kind::Blur { a, b, .. }
-            | Kind::Glow { a, b, .. } => {
+            | Kind::Glow { a, b, .. }
+            | Kind::Pixelate { a, b, .. }
+            | Kind::Sticker { a, b, .. } => {
                 *a = Point::new(a.x + dx, a.y + dy);
                 *b = Point::new(b.x + dx, b.y + dy);
             }
@@ -115,7 +117,9 @@ impl Kind {
             Kind::Rect { a, b, .. }
             | Kind::Highlight { a, b, .. }
             | Kind::Blur { a, b, .. }
-            | Kind::Glow { a, b, .. } => {
+            | Kind::Glow { a, b, .. }
+            | Kind::Pixelate { a, b, .. }
+            | Kind::Sticker { a, b, .. } => {
                 *a = map(*a);
                 *b = map(*b);
             }

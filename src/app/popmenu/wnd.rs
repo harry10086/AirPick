@@ -126,11 +126,15 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARA
             }
             LRESULT(0)
         }
-        // 失去焦点（点击外部）：关闭菜单
+        // 失去激活或焦点（点击外部）：关闭菜单
         WM_ACTIVATE => {
             if wparam.0 as u16 == 0 {
                 ctx.close();
             }
+            LRESULT(0)
+        }
+        WM_KILLFOCUS | WM_CANCELMODE => {
+            ctx.close();
             LRESULT(0)
         }
         _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },

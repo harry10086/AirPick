@@ -8,8 +8,8 @@ use crate::overlay::geometry::SelRect;
 
 use super::toolbar_layout::toolbar_rows;
 use super::{
-    CELLPAD, GRID_GAP, H, Item, KEY_ROW_H, KeyGroup, KeyRowSpec, NAV_W, PAD, QR_ROW_H, ROW_H, RowId, RowKind, Section,
-    TAB_H, TAB_PAD, W, mk_key_cell, mk_row, mk_row_tall, mk_row_wide, rows_of,
+    CELLPAD, GRID_GAP, H, Item, KEY_ROW_H, KeyGroup, KeyRowSpec, NAV_W, PAD, ROW_H, RowId, RowKind, Section, TAB_H,
+    TAB_PAD, W, mk_key_cell, mk_row, mk_row_wide, rows_of,
 };
 
 /// 指定分类的内容行（`group` 只影响快捷键页：画哪一组的键帽；
@@ -45,20 +45,42 @@ pub(super) fn section_rows(
             );
             // 界面语言（I18N-1 / ADR 0047）：一行真下拉，选项 = 跟随系统 + 四门语言。
             push(RowId::Lang, RowKind::Select, K::GeneralLanguage.text(), &mut y, items);
-            // 贴图位置与双击动作都是一行开关（ADR 0036）：行数不变，行高也没变，
-            // 但面板少一行就少 46px——之前“原位置 / 屏幕中间”占两行单选。
-            // 这两行的**显示文案随开关状态变**（`draw::toggle_label`），这里写默认（关）态的文字作兼底。
+            // 贴图初始位置与双击选区动作改用真下拉（STUDIO-4）：选项一目了然，不再靠二态开关猜语义。
             push(
                 RowId::PinPosCenter,
-                RowKind::Toggle,
-                K::GeneralPinOriginal.text(),
+                RowKind::Select,
+                K::GeneralPinPosition.text(),
                 &mut y,
                 items,
             );
             push(
                 RowId::DoubleClick,
+                RowKind::Select,
+                K::GeneralDoubleClick.text(),
+                &mut y,
+                items,
+            );
+            // 截屏后进入图形编辑器（关闭 / 打开编辑器 / 打开并最小化）
+            push(
+                RowId::AutoOpenStudio,
+                RowKind::Select,
+                K::GeneralAutoOpenStudio.text(),
+                &mut y,
+                items,
+            );
+            // 截图后自动复制到剪贴板
+            push(
+                RowId::AutoCopy,
                 RowKind::Toggle,
-                K::GeneralDoubleClickCopy.text(),
+                K::GeneralAutoCopy.text(),
+                &mut y,
+                items,
+            );
+            // 截图包含鼠标光标
+            push(
+                RowId::CaptureCursor,
+                RowKind::Toggle,
+                K::GeneralCaptureCursor.text(),
                 &mut y,
                 items,
             );
@@ -78,6 +100,14 @@ pub(super) fn section_rows(
                 &mut y,
                 items,
             );
+            // OCR 翻译接口设置（OCR-1：留空即用免 Key 默认接口）
+            push(
+                RowId::OcrApiConfig,
+                RowKind::Button,
+                K::GeneralOcrApi.text(),
+                &mut y,
+                items,
+            );
             // 长截图日志（SYS-9 / ADR 0046，issue #200）：日志**常开**，不设开关——
             // “先让用户去开个开关”只是把「不会设环境变量」换成「没开开关」，问题照旧。
             // 这里只给「把文件取出来」的入口；标签兼写隐私边界（不含密码 / 可删）。
@@ -94,21 +124,22 @@ pub(super) fn section_rows(
         Section::Save => save_rows(y, s, items),
         Section::Appearance => {
             push(
-                RowId::ThemeFollow,
-                RowKind::Radio,
-                K::ThemeFollowSystem.text(),
+                RowId::ThemeSelect,
+                RowKind::Select,
+                K::AppearanceTheme.text(),
                 &mut y,
                 items,
             );
-            push(RowId::ThemeLight, RowKind::Radio, K::ThemeLight.text(), &mut y, items);
-            push(RowId::ThemeDark, RowKind::Radio, K::ThemeDark.text(), &mut y, items);
-            for m in crate::settings::UiScale::ALL {
-                push(super::ui_scale_row(m), RowKind::Radio, m.title(), &mut y, items);
-            }
+            push(
+                RowId::UiScaleSelect,
+                RowKind::Select,
+                K::AppearanceScale.text(),
+                &mut y,
+                items,
+            );
         }
         Section::About => {
             push(RowId::About, RowKind::About, K::AboutAppName.text(), &mut y, items);
-            push(RowId::Homepage, RowKind::Link, K::AboutHomepage.text(), &mut y, items);
             push(RowId::Repo, RowKind::Link, K::AboutRepo.text(), &mut y, items);
             push(RowId::Licenses, RowKind::Link, K::AboutLicenses.text(), &mut y, items);
             push(
@@ -125,15 +156,6 @@ pub(super) fn section_rows(
                 &mut y,
                 items,
             );
-            let qh = (QR_ROW_H as f32 * s) as i32;
-            items.push(Item::Row(mk_row_tall(
-                RowId::Reward,
-                RowKind::Qr,
-                K::AboutReward.text(),
-                y,
-                s,
-                qh,
-            )));
         }
     }
 }
@@ -148,8 +170,10 @@ fn hotkey_rows(y0: i32, s: f32, group: KeyGroup, bar: &mut Option<SelRect>, item
     let row_h = (KEY_ROW_H as f32 * s) as i32;
     // 单元格左缘让出 CELLPAD，使单元格内标签与整行标签（NAV_W+PAD）对齐
     let cell_x0 = nav_w + pad - cellpad;
-    // 子页签：三等分等宽单元格拼成一条分段控件（外框由 `draw` 统一画）
+    // 子页签分段控件左缘与下方卡片容器（NAV_W + PAD/2）严格左对齐
+    let card_x = nav_w + pad / 2;
     let tab_h = (TAB_H as f32 * s) as i32;
+    let tab_gap = (10.0 * s) as i32;
     let tab_pad = (TAB_PAD as f32 * s) as i32;
     let spec = crate::render::text::FontSpec::new(15.0 * s);
     let mut max_text = 0f32;
@@ -159,7 +183,7 @@ fn hotkey_rows(y0: i32, s: f32, group: KeyGroup, bar: &mut Option<SelRect>, item
     let tab_w = max_text as i32 + tab_pad * 2;
     let bar_w = tab_w * KeyGroup::ALL.len() as i32;
     for (i, g) in KeyGroup::ALL.iter().enumerate() {
-        let x = cell_x0 + i as i32 * tab_w;
+        let x = card_x + i as i32 * tab_w;
         items.push(Item::Tab(super::Tab {
             group: *g,
             rect: SelRect {
@@ -171,7 +195,7 @@ fn hotkey_rows(y0: i32, s: f32, group: KeyGroup, bar: &mut Option<SelRect>, item
         }));
     }
     *bar = Some(SelRect {
-        x: cell_x0,
+        x: card_x,
         y: y0,
         w: bar_w,
         h: tab_h,
@@ -183,7 +207,7 @@ fn hotkey_rows(y0: i32, s: f32, group: KeyGroup, bar: &mut Option<SelRect>, item
         let col = (i % cols) as i32;
         let row = (i / cols) as i32;
         let x = cell_x0 + col * (cell_w + gap);
-        let y = y0 + tab_h + row * row_h;
+        let y = y0 + tab_h + tab_gap + row * row_h;
         items.push(Item::Row(mk_key_cell(spec.id, spec.label.text(), x, y, cell_w, s)));
     }
     // 底部两行**固定锚在内容区右下角**（ADR 0041）：三组行数不同（2/3/6 行），

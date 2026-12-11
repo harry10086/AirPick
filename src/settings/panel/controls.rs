@@ -16,55 +16,50 @@ pub use keys::*;
 pub use layout::*;
 pub use scale::*;
 
-/// 窗口内容总宽（横向桌面窗口，宽高比约 1.4）。
-pub const W: i32 = 720;
+/// 窗口内容总宽（紧凑桌面窗口）。
+pub const W: i32 = 700;
 /// 窗口内容总高：固定值，避免切换分类时窗口上下跳动。
-/// 最高的分类是「关于」：内容高 516（含微信赞赏码块 200）+ 底部退款提示条 24
-/// （`footer`，仅关于页绘制）+ 底部内边距 8，故取 552。
-/// 提示条出现前是 520（各页最高为「工具栏」的 482），关于页那时只剩 4px 余量。
-pub const H: i32 = 552;
-/// 关于页底部退款提示条的高度（含上方分隔线）；窗口底部另留 8px 内边距。
-pub const FOOTER_H: i32 = 24;
+pub const H: i32 = 516;
+/// 关于页底部提示条保留常量（当前已隐藏）。
+pub const FOOTER_H: i32 = 0;
 /// 左侧导航栏宽。
-pub const NAV_W: i32 = 124;
+pub const NAV_W: i32 = 116;
 /// 左右边距。
-pub const PAD: i32 = 24;
+pub const PAD: i32 = 20;
 /// 导航项高度。
-pub const NAV_H: i32 = 44;
-/// 右侧内容区顶部节标题高度。
-pub const CONTENT_HEADER_H: i32 = 40;
+pub const NAV_H: i32 = 38;
+/// 右侧内容区顶部节标题高度（标题底到首张卡片顶留足呼吸间距，全部分类页统一）。
+pub const CONTENT_HEADER_H: i32 = 44;
 /// 内容行高度。
-pub const ROW_H: i32 = 46;
+pub const ROW_H: i32 = 38;
 /// 两列排布时的列间距（快捷键页与「工具栏」页，见 `layout`）。
 pub const GRID_GAP: i32 = 8;
 /// 单元格内容的水平内边距（多列排布：单元格比整行窄，内边距略小）。
-pub const CELLPAD: i32 = 16;
+pub const CELLPAD: i32 = 14;
 /// 悬停高亮矩形相对内容外扩的距离（让高亮四周留出余量，不再紧贴控件）。
-pub const HOVER_PAD: i32 = 8;
-/// 支持项目行高度（文案 + 赞赏码，高于标准行）。
+pub const HOVER_PAD: i32 = 6;
+/// 支持项目行高度（历史常量保留）。
 pub const QR_ROW_H: i32 = 200;
-/// 「工具栏」页的组头行高度（比标准行矮，五组标题不占太多竖向空间）。
-/// ADR 0036 从 26 收到 24：工具组多了一个「移动」按钮（ 11 个 / 5 列 = 3 行），
-/// 页脚提示与最后一排开关之间的呼吸空间只剩 2px，靠这 10px 补回。
+/// 「工具栏」页的组头行高度。
 pub const GROUP_H: i32 = 24;
 /// 「工具栏」页单元格的水平内边距（多列布局，比整行小）。
 pub const CELL_PAD: i32 = 6;
 /// 开关胶囊宽度（绘制与命中共用，避免两处各写一份）。
-pub const TOGGLE_W: i32 = 36;
+pub const TOGGLE_W: i32 = 34;
 /// 快捷键行右侧清除按钮边长（与键帽同高，视觉上齐平）。
-pub const CLEAR_BTN: i32 = 30;
+pub const CLEAR_BTN: i32 = 26;
 /// 键帽与清除按钮之间的间隔。
-pub const CLEAR_GAP: i32 = 8;
-/// 快捷键单元格高度（ADR 0041 回归「标签左、键帽右」并排后与标准行同高）。
-pub const KEY_ROW_H: i32 = 46;
+pub const CLEAR_GAP: i32 = 6;
+/// 快捷键单元格高度。
+pub const KEY_ROW_H: i32 = 38;
 /// 键帽框宽度：能装下 `Shift+F1` 与「按下新键…」即可（右侧固定宽，标签区才稳定）。
-pub const KEYCAP_W: i32 = 100;
+pub const KEYCAP_W: i32 = 96;
 /// 键帽框高度（与清除按钮同高，视觉上齐平）。
-pub const KEYCAP_H: i32 = 30;
+pub const KEYCAP_H: i32 = 26;
 /// 路径模板输入框的高度（OUT-2 / ADR 0041）：比行矮，留出上下呼吸空间。
-pub const INPUT_H: i32 = 34;
+pub const INPUT_H: i32 = 30;
 /// 快捷键页子页签行的高度（ADR 0041）。
-pub const TAB_H: i32 = 32;
+pub const TAB_H: i32 = 30;
 /// 子页签左右内边距（文字之外）。
 pub const TAB_PAD: i32 = 16;
 /// 分段控件内选中胶囊相对单元格的内缩：有内缩 + 外框才看得出「这是一排可点的按钮」。
@@ -115,6 +110,8 @@ pub enum RowId {
     Lang,
     /// 截图热键。
     HotkeyShot,
+    /// 屏幕白板全局热键（默认 F4）。
+    HotkeyWhiteboard,
     /// 贴图热键。
     HotkeyPin,
     /// 再次截图键（覆盖层内按下，默认 Shift+F1，issue #118）：当前画面作为新底图重新框选。
@@ -127,6 +124,10 @@ pub enum RowId {
     HotkeyBorder,
     /// 长截图键（覆盖层内按下，默认 S）。
     HotkeyLongshot,
+    /// 打开图形编辑器键（覆盖层内按下，默认 E）。
+    HotkeyStudio,
+    /// 离线 OCR 文字识别键（覆盖层内按下，默认 O）。
+    HotkeyOcr,
     /// 全屏键（覆盖层内按下，默认 F，ADR 0040）：光标所在显示器的整屏作为选区。
     HotkeyFullscreen,
     /// 上次区域键（覆盖层内按下，默认 R，ADR 0040）：复用上次框选区域。
@@ -153,23 +154,36 @@ pub enum RowId {
     Widenote,
     /// 一键恢复默认快捷键（SYS-2，快捷键页底部）。
     ResetKeys,
-    /// 贴图位置：屏幕中间（M2b）。开 = 居中，关 = 原位置。
+    /// 贴图初始位置下拉（M2b）：截图原位置 / 屏幕中央。
     PinPosCenter,
-    /// 双击选区空白的动作（ADR 0036）：开 = 贴到屏幕，关 = 复制截图。
+    /// 双击选区动作下拉（ADR 0036 / STUDIO-4）：复制截图 / 贴到屏幕 / 打开图形编辑器。
     DoubleClick,
+    /// 框选完成后自动进入图形编辑器开关（STUDIO-4）。
+    AutoOpenStudio,
+    /// 截图后自动复制到剪贴板。
+    AutoCopy,
+    /// 截图包含鼠标光标。
+    CaptureCursor,
     /// 窗口吸附（CAP-6 / ADR 0037，issue #62）：默认开，关闭后行为与未实现本项时一致。
     WindowSnap,
     /// 控件级捕捉（CAP-6 二级 / ADR 0039）：在整窗吸附上再下钻到 UIA 子控件。
     ControlSnap,
     /// 打开日志文件夹（SYS-9 / ADR 0046）：长截图日志常开，用户只需把文件取出来；
     /// 按钮行为复用 `output::quick::open_folder`。
+    /// 打开日志文件夹。
     OpenLogFolder,
+    /// OCR 与翻译 API 配置入口（OCR-1）。
+    OcrApiConfig,
     /// 主题：跟随系统。
     ThemeFollow,
     /// 主题：浅色。
     ThemeLight,
     /// 主题：深色。
     ThemeDark,
+    /// 主题下拉选择（STUDIO-12）。
+    ThemeSelect,
+    /// 界面缩放下拉选择（STUDIO-12）。
+    UiScaleSelect,
     /// 界面缩放（CAP-5）：自动（按显示器 DPI + 分辨率）。
     UiScaleAuto,
     /// 界面缩放：固定 100%。
@@ -509,8 +523,12 @@ mod tests {
                     RowId::Lang,
                     RowId::PinPosCenter,
                     RowId::DoubleClick,
+                    RowId::AutoOpenStudio,
+                    RowId::AutoCopy,
+                    RowId::CaptureCursor,
                     RowId::WindowSnap,
                     RowId::ControlSnap,
+                    RowId::OcrApiConfig,
                     RowId::OpenLogFolder,
                 ],
                 Section::Hotkeys => {
@@ -531,25 +549,13 @@ mod tests {
                     RowId::SaveOpenFolder,
                     RowId::VarHelp,
                 ],
-                Section::Appearance => vec![
-                    RowId::ThemeFollow,
-                    RowId::ThemeLight,
-                    RowId::ThemeDark,
-                    RowId::UiScaleAuto,
-                    RowId::UiScale100,
-                    RowId::UiScale125,
-                    RowId::UiScale150,
-                    RowId::UiScale175,
-                    RowId::UiScale200,
-                ],
+                Section::Appearance => vec![RowId::ThemeSelect, RowId::UiScaleSelect],
                 Section::About => vec![
                     RowId::About,
-                    RowId::Homepage,
                     RowId::Repo,
                     RowId::Licenses,
                     RowId::CheckUpdate,
                     RowId::AutoCheckUpdate,
-                    RowId::Reward,
                 ],
                 Section::Toolbar => {
                     // 组头 + 组内每个元素各一行（顺序即界面顺序，EDT-16）
@@ -655,18 +661,26 @@ mod tests {
     }
 
     #[test]
-    fn about_reward_row_is_taller_than_standard() {
+    fn about_page_is_compact_and_focused() {
         let l = layout(Section::About, 1.0);
-        let reward = l
+        let rows: Vec<RowId> = l
             .items
             .iter()
-            .find_map(|i| match i {
-                Item::Row(r) if r.id == RowId::Reward => Some(r),
+            .filter_map(|i| match i {
+                Item::Row(r) => Some(r.id),
                 _ => None,
             })
-            .expect("关于页应有支持项目行");
-        assert_eq!(reward.rect.h, QR_ROW_H, "赞赏码行高度应为 QR_ROW_H");
-        assert_eq!(reward.control.h, QR_ROW_H, "控件区高度应与行一致");
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                RowId::About,
+                RowId::Repo,
+                RowId::Licenses,
+                RowId::CheckUpdate,
+                RowId::AutoCheckUpdate
+            ]
+        );
     }
 
     /// 「工具栏」页单元格必须容得下「标签 + 开关」（5 列很窄，标签太长会压到开关上）。

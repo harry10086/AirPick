@@ -13,6 +13,8 @@ pub struct OverlayOpts {
     pub tool_keys: crate::settings::ToolKeys,
     /// 长截图键（默认 S，设置面板可改）。
     pub longshot_key: u32,
+    pub studio_key: u32,
+    pub ocr_key: u32,
     /// 全屏键（ADR 0040，默认 F）：光标所在显示器的整屏作为选区。
     pub fullscreen_key: u32,
     /// 上次区域键（ADR 0040，默认 R）：复用上次框选区域。
@@ -39,6 +41,10 @@ pub struct OverlayOpts {
     pub recapture_modifiers: u32,
     /// 双击选区空白的动作（ADR 0036）：复制或贴图。截图会话内不变，改设置后再截图生效。
     pub double_click: crate::settings::DoubleClickAction,
+    /// 框选完成后自动进入图形编辑器（STUDIO-4）。
+    pub auto_open_studio: bool,
+    /// 截图后自动复制到剪贴板。
+    pub auto_copy: bool,
     /// 窗口吸附（CAP-6 / ADR 0037，issue #62）：悬停高亮光标下的窗口矩形，单击即选中。
     pub window_snap: bool,
     /// 控件级捕捉（CAP-6 二级 / ADR 0039）：在整窗吸附上再下钻到 UIA 子控件。

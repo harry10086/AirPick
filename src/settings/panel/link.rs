@@ -18,8 +18,8 @@ use super::controls::RowId;
 pub(super) fn draw_link(pixmap: &mut Pixmap, panel: &Panel, row: &super::controls::Row) {
     let text = match row.id {
         // 仓库地址与官网域名是 ASCII 标识，不翻译
-        RowId::Repo => "github.com/bd-dxg/airsnip \u{203a}",
-        RowId::Homepage => "airsnip.bddxg.top \u{203a}",
+        RowId::Repo => "github.com/harry10086/AirPick \u{203a}",
+        RowId::Homepage => "github.com/harry10086/AirPick \u{203a}",
         RowId::Licenses => K::AboutLicensesLink.text(),
         _ => "",
     };
@@ -48,6 +48,7 @@ pub(super) fn fixed_button_text(id: RowId) -> Option<&'static str> {
         RowId::ResetKeys => Some(K::KeyResetAll.text()),
         RowId::SaveOpenFolder => Some(K::SaveOpenFolder.text()),
         RowId::OpenLogFolder => Some(K::GeneralOpenLogFolderBtn.text()),
+        RowId::OcrApiConfig => Some(K::GeneralOcrApiBtn.text()),
         RowId::VarHelp => Some(K::SaveVarHelp.text()),
         _ => None,
     }
@@ -61,9 +62,9 @@ pub(super) fn about_btn_text() -> &'static str {
 /// 按钮几何（纯计算，便于测试）：高度与快捷键行的键帽一致（30px 基准），宽度按文字量算，
 /// 右对齐、不超出控件区。
 fn btn_geom(control: SelRect, text_w: f32, s: f32) -> SelRect {
-    let pad = 16.0 * s;
-    let bh = (30.0 * s) as i32;
-    let bw = ((text_w + pad * 2.0) as i32).clamp((90.0 * s) as i32, control.w);
+    let pad = 12.0 * s;
+    let bh = (26.0 * s) as i32;
+    let bw = ((text_w + pad * 2.0) as i32).clamp((72.0 * s) as i32, control.w.min((180.0 * s) as i32));
     SelRect {
         x: control.x + control.w - bw,
         y: control.y + (control.h - bh) / 2,
@@ -219,9 +220,9 @@ mod tests {
         assert_eq!(r.x + r.w, c.x + c.w, "按钮应与控件区右对齐");
         assert!(r.x > c.x, "按钮左缘不应贴到控件区左缘：{r:?}");
         assert!(r.h < c.h, "按钮应比行矮：{r:?}");
-        // 文案极长时钳到控件区宽度（仍不越出控件区、更不占满整行）
+        // 文案极长时钳到控件区合理上限（不越出控件区、更不占满整行）
         let wide = btn_geom(c, 999.0, 1.0);
-        assert_eq!(wide.w, c.w);
+        assert!(wide.w <= c.w && wide.w >= 72);
         assert_eq!(wide.x + wide.w, c.x + c.w);
         // 高 DPI 下同样成立（控件区几何也跟着缩放）
         let hi_c = SelRect {

@@ -54,8 +54,8 @@ pub(super) fn create_window(hinstance: HINSTANCE, panel: &mut Panel) -> Result<H
             }
         }
 
-        // 固定尺寸窗口：标题栏 + 系统菜单 + 最小化（禁调整大小，避免黑边）
-        const STYLE: WINDOW_STYLE = WINDOW_STYLE(WS_CAPTION.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0);
+        // 固定尺寸对话框风格：仅保留标题栏与关闭按钮（去掉无效的灰色最大化按钮）
+        const STYLE: WINDOW_STYLE = WINDOW_STYLE(WS_CAPTION.0 | WS_SYSMENU.0);
         let (cw, ch) = (W, controls::layout(Section::General, 1.0).height);
         let mut rect = RECT {
             left: 0,

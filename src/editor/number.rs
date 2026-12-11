@@ -58,9 +58,17 @@ pub enum Badge {
     Check,
     /// 叉号：批注「这里有问题 / 不通过」。
     Cross,
+    Question,
+    Warn,
+    Info,
+    Plus,
+    Minus,
+    Heart,
+    Star,
+    Pointer,
 }
 
-/// 徽标形态（EDT-20）：工具栏下拉与配置记忆用，不带具体编号。
+/// 徽标形态（EDT-20 / STUDIO-10）：工具栏下拉与配置记忆用，不带具体编号。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BadgeMark {
@@ -69,11 +77,33 @@ pub enum BadgeMark {
     Num,
     Check,
     Cross,
+    Question,
+    Warn,
+    Info,
+    Plus,
+    Minus,
+    Heart,
+    Star,
+    Pointer,
 }
 
 impl BadgeMark {
-    /// 下拉里的顺序。
+    /// 截图覆盖层下拉里的顺序（保持 3 项）。
     pub const ALL: [BadgeMark; 3] = [BadgeMark::Num, BadgeMark::Check, BadgeMark::Cross];
+    /// 图形编辑器印章/序号全量顺序。
+    pub const STUDIO_ALL: [BadgeMark; 11] = [
+        BadgeMark::Num,
+        BadgeMark::Check,
+        BadgeMark::Cross,
+        BadgeMark::Question,
+        BadgeMark::Warn,
+        BadgeMark::Info,
+        BadgeMark::Plus,
+        BadgeMark::Minus,
+        BadgeMark::Heart,
+        BadgeMark::Star,
+        BadgeMark::Pointer,
+    ];
 
     /// 下拉项里的示意徽标（编号固定显示 1，只是个缩略图）。
     pub fn sample(self) -> Badge {
@@ -81,6 +111,14 @@ impl BadgeMark {
             BadgeMark::Num => Badge::Num(1),
             BadgeMark::Check => Badge::Check,
             BadgeMark::Cross => Badge::Cross,
+            BadgeMark::Question => Badge::Question,
+            BadgeMark::Warn => Badge::Warn,
+            BadgeMark::Info => Badge::Info,
+            BadgeMark::Plus => Badge::Plus,
+            BadgeMark::Minus => Badge::Minus,
+            BadgeMark::Heart => Badge::Heart,
+            BadgeMark::Star => Badge::Star,
+            BadgeMark::Pointer => Badge::Pointer,
         }
     }
 }
@@ -107,6 +145,14 @@ impl Badge {
             Badge::Num(_) => BadgeMark::Num,
             Badge::Check => BadgeMark::Check,
             Badge::Cross => BadgeMark::Cross,
+            Badge::Question => BadgeMark::Question,
+            Badge::Warn => BadgeMark::Warn,
+            Badge::Info => BadgeMark::Info,
+            Badge::Plus => BadgeMark::Plus,
+            Badge::Minus => BadgeMark::Minus,
+            Badge::Heart => BadgeMark::Heart,
+            Badge::Star => BadgeMark::Star,
+            Badge::Pointer => BadgeMark::Pointer,
         }
     }
 
@@ -114,27 +160,33 @@ impl Badge {
     pub fn create(mark: BadgeMark, objects: &[Object]) -> Self {
         match mark {
             BadgeMark::Num => Badge::Num(next_number(objects)),
-            BadgeMark::Check => Badge::Check,
-            BadgeMark::Cross => Badge::Cross,
+            other => other.sample(),
         }
     }
 
     /// 双击符号徽标时的下一个内容（EDT-20）：✓ ⇄ ×。
-    /// 编号不参与切换（返回 `None`）——编号是任意值，双击走编号编辑。
     pub fn toggled(self) -> Option<Self> {
         match self {
             Badge::Check => Some(Badge::Cross),
             Badge::Cross => Some(Badge::Check),
-            Badge::Num(_) => None,
+            _ => None,
         }
     }
 
-    /// 二次编辑时输入框里显示的文本：编号给数字，符号给字符（用户按键即可替换）。
+    /// 二次编辑时输入框里显示的文本：编号给数字，符号给字符。
     pub fn edit_text(self) -> String {
         match self {
             Badge::Num(n) => n.to_string(),
             Badge::Check => "✓".to_string(),
             Badge::Cross => "×".to_string(),
+            Badge::Question => "?".to_string(),
+            Badge::Warn => "!".to_string(),
+            Badge::Info => "i".to_string(),
+            Badge::Plus => "+".to_string(),
+            Badge::Minus => "−".to_string(),
+            Badge::Heart => "♥".to_string(),
+            Badge::Star => "★".to_string(),
+            Badge::Pointer => "↖".to_string(),
         }
     }
 

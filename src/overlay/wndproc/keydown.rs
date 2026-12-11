@@ -63,6 +63,10 @@ pub(super) fn on_keydown(overlay: &mut Overlay, hwnd: HWND, wparam: WPARAM) -> L
         0x1B => overlay.on_cancel(cancel_hint::KEY_ESCAPE),
         0x0D => overlay.finish_output(), // Enter：普通=复制关闭，编辑=写回贴图（ADR 0028）
         0x43 if ctrl_down() => overlay.on_copy(), // Ctrl+C
+        // STUDIO-1：图形编辑器快捷键（默认 E，可在设置中修改），普通截图与贴图编辑均生效
+        k if k != 0 && k == overlay.studio_key && !ctrl_down() => overlay.on_studio(),
+        // OCR-1：离线文字识别与翻译快捷键（默认 O，可在设置中修改）
+        k if k != 0 && k == overlay.ocr_key && !ctrl_down() => overlay.on_ocr(),
         // PIN-1：贴选区（键可配，默认 F3）；编辑模式下输出组不适用
         k if k == overlay.pin_key && !overlay.locked_selection => overlay.on_pin(),
         // 长截图键（默认 S，设置面板可改）：当前选区作为滚动视口（M4）

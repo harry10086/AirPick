@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, w};
 
 use super::{
-    App, TIMER_UPDATE_CHECK, WINDOW_CLASS, WM_OVERLAY_DONE, WM_PIN_BORDER_CHANGED, WM_PIN_EDIT_DONE,
+    App, TIMER_UPDATE_CHECK, WINDOW_CLASS, WM_OPEN_SETTINGS, WM_OVERLAY_DONE, WM_PIN_BORDER_CHANGED, WM_PIN_EDIT_DONE,
     WM_PIN_EDIT_REQUEST, WM_PIN_FROM_EDITOR, WM_PIN_SAVE_REQUEST, WM_TRAY, icon_resource, tray,
 };
 
@@ -37,7 +37,7 @@ pub(super) fn create_message_window(hinstance: HINSTANCE) -> Result<HWND, String
         let hwnd = match CreateWindowExW(
             WINDOW_EX_STYLE(0),
             WINDOW_CLASS,
-            w!("AirSnip"),
+            w!("AirPick"),
             WINDOW_STYLE(0),
             0,
             0,
@@ -180,6 +180,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             // 贴图窗口请求进入标注编辑（ADR 0028）：主线程起编辑覆盖层
             if let Some(app) = app_from(hwnd) {
                 app.start_pin_edit(HWND(wparam.0 as *mut core::ffi::c_void));
+            }
+            LRESULT(0)
+        }
+        WM_OPEN_SETTINGS => {
+            if let Some(app) = app_from(hwnd) {
+                app.open_settings();
             }
             LRESULT(0)
         }

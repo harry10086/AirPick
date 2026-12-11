@@ -93,7 +93,59 @@ impl super::super::Overlay {
                 );
             }
         }
+        if self.auto_copy
+            && let Some(sel) = self.selection
+            && let Some(pm) = self.baked_selection(sel)
+        {
+            std::thread::spawn(move || {
+                let _ = output::copy_to_clipboard(&pm);
+            });
+        }
         // 与复制/保存一致：贴图即完成，关闭覆盖层
+        self.cancelled = false;
+        unsafe {
+            let _ = PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
+        }
+    }
+
+    /// 后台自动复制当前选区（含标注）到系统剪贴板（不阻塞交互）。
+    pub(in crate::overlay) fn auto_copy_selection(&self) {
+        if !self.auto_copy {
+            return;
+        }
+        if let Some(sel) = self.selection
+            && let Some(pm) = self.baked_selection(sel)
+        {
+            std::thread::spawn(move || {
+                let _ = output::copy_to_clipboard(&pm);
+            });
+        }
+    }
+
+    /// STUDIO-1：E 键 / 编辑器入口 → 保留原始底图与可编辑矢量标注并关闭覆盖层，无缝送入独立图形编辑器。
+    pub(in crate::overlay) fn on_studio(&mut self) {
+        if self.text_edit.is_some() {
+            self.commit_text();
+        }
+        let Some(sel) = self.selection else {
+            return;
+        };
+        if self.auto_copy
+            && let Some(baked) = self.baked_selection(sel)
+        {
+            std::thread::spawn(move || {
+                let _ = output::copy_to_clipboard(&baked);
+            });
+        }
+        let Some(base) = crop_pixmap(&self.original, sel) else {
+            return;
+        };
+        let mut objects = self.doc.objects().to_vec();
+        let (dx, dy) = (-sel.x as f32, -sel.y as f32);
+        for obj in &mut objects {
+            obj.kind.translate(dx, dy);
+        }
+        self.studio_output = Some((base, objects));
         self.cancelled = false;
         unsafe {
             let _ = PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));

@@ -26,6 +26,9 @@ pub enum DoubleClickAction {
     /// 把选区贴到屏幕（与贴图键 `F3` 同一条路径）。
     #[serde(rename = "pin")]
     Pin,
+    /// 送入独立图形编辑器（STUDIO-2，与 `E` 键同一条路径）。
+    #[serde(rename = "studio")]
+    Studio,
 }
 
 /// 主题设置：跟随系统 / 浅色 / 深色。
@@ -200,6 +203,15 @@ pub struct Config {
     pub pin_position: PinPosition,
     /// 双击选区空白的动作（ADR 0036，默认复制）。
     pub double_click_action: DoubleClickAction,
+    /// 框选完成后自动进入图形编辑器（STUDIO-4，类似 PicPick 工作流，默认关）。
+    #[serde(default)]
+    pub auto_open_studio: bool,
+    /// 自动进入图形编辑器时是否最小化到任务栏（STUDIO-12，默认关）。
+    #[serde(default)]
+    pub auto_open_studio_minimized: bool,
+    /// 离线 OCR 与翻译配置（OCR-1：留空走免 Key 默认接口，填写后走 OpenAI 兼容 API）。
+    #[serde(default)]
+    pub ocr: crate::ocr::OcrConfig,
     /// 窗口吸附（CAP-6，ADR 0037，默认开）：悬停高亮光标下的窗口矩形，单击即选中（issue #62）。
     /// 关掉后行为与未实现本项时完全一致。
     pub window_snap: bool,
@@ -222,6 +234,12 @@ pub struct Config {
     /// 新建徽标的形态（EDT-20，issue #186）：跨截图记忆，缺省为自动编号。
     #[serde(default)]
     pub badge_mark: crate::editor::BadgeMark,
+    /// 截屏后自动复制到剪贴板（含自动进入编辑器 / 贴图等场景）。
+    #[serde(default)]
+    pub auto_copy_on_capture: bool,
+    /// 截图包含鼠标光标（默认关）。
+    #[serde(default)]
+    pub capture_cursor: bool,
     /// 有未保存标注时取消截图先弹确认框（OUT-3 / ADR 0027，默认开）；关闭后直接退出（issue #120）。
     pub confirm_cancel: bool,
     /// 工具栏可见性（EDT-16，issue #143）：纯视觉偏好，只存隐藏集合、默认全可见。
@@ -253,6 +271,11 @@ impl Default for Config {
             hotkey_warned: false,
             pin_position: PinPosition::Original,
             double_click_action: DoubleClickAction::Copy,
+            auto_open_studio: false,
+            auto_open_studio_minimized: false,
+            auto_copy_on_capture: false,
+            capture_cursor: false,
+            ocr: crate::ocr::OcrConfig::default(),
             window_snap: true,
             control_snap: true,
             pin_border: true,

@@ -54,6 +54,11 @@ fn register_hwnd(hwnd: HWND) {
     pins().push(hwnd.0 as usize);
 }
 
+/// 从剪贴板读取图片（STUDIO-1 图形编辑器粘贴为新标签复用）。
+pub fn read_clipboard_image() -> Option<Pixmap> {
+    clipboard::read_image().ok()
+}
+
 /// 窗口销毁时从列表移除（由 window.rs WM_NCDESTROY 调用）。
 pub(super) fn unregister_hwnd(hwnd: HWND) {
     pins().retain(|&h| h != hwnd.0 as usize);

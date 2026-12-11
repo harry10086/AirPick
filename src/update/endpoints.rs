@@ -7,7 +7,7 @@
 //! - 顺序：三个 `gh-proxy` 镜像 → GitHub 直连兜底。任何一个成功就停止尝试。
 
 /// GitHub 规范地址：最新版清单。
-pub const LATEST_MANIFEST: &str = "https://github.com/bd-dxg/airsnip/releases/latest/download/latest.json";
+pub const LATEST_MANIFEST: &str = "https://github.com/harry10086/AirPick/releases/latest/download/latest.json";
 
 /// 加速镜像前缀（镜像站把 GitHub 地址原样接在后面）。
 pub const MIRRORS: [&str; 3] = [

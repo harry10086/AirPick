@@ -96,6 +96,8 @@ fn action_label(action: Action) -> Option<O> {
         Action::Redo => Some(O::TipRedo),
         Action::Pin => Some(O::TipPin),
         Action::Longshot => Some(O::TipLongshot),
+        Action::Studio => Some(O::TipStudio),
+        Action::Ocr => Some(O::TipOcr),
         Action::Copy => Some(O::TipCopy),
         Action::Save => Some(O::TipSave),
         Action::QuickSave => Some(O::TipQuickSave),
@@ -269,6 +271,8 @@ impl Overlay {
             // EDT-23：水印用字母 W（数字键已用完）
             Action::Tool(Tool::Watermark) => self.tool_keys.watermark,
             Action::Longshot => self.longshot_key,
+            Action::Studio => 0x45, // E
+            Action::Ocr => 0x4F,    // O
             Action::Pin => self.pin_key,
             // 硬编码快捷键：与 `wndproc` 的按键分支保持一致
             Action::Undo => return Some("Ctrl+Z".into()),
@@ -379,6 +383,7 @@ mod tests {
             Action::Redo,
             Action::Pin,
             Action::Longshot,
+            Action::Studio,
             Action::Copy,
             Action::Save,
             // OUT-2 / ADR 0041：「快存」也得有提示（否则鼠标悬停什么也不说，

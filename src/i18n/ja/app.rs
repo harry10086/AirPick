@@ -4,8 +4,10 @@
 pub(in crate::i18n) fn app(k: crate::i18n::AppKey) -> &'static str {
     use crate::i18n::AppKey::*;
     match k {
-        TrayTooltip => "AirSnip",
+        TrayTooltip => "AirPick",
         TrayCapture => "スクリーンショット",
+        TrayStudio => "画像エディタ",
+        TrayWhiteboard => "ホワイトボード",
         TrayPinFromClipboard => "クリップボードからピン留め",
         TraySettings => "設定...",
         TrayQuit => "終了",
@@ -48,7 +50,7 @@ pub(in crate::i18n) fn app(k: crate::i18n::AppKey) -> &'static str {
         MenuWindowClassFailed => "メニューウィンドウクラスの登録に失敗しました",
         MenuWindowCreateFailed => "メニューウィンドウの作成に失敗しました：{e}",
 
-        UpdateBalloonTitle => "AirSnip の新しいバージョンがあります",
+        UpdateBalloonTitle => "AirPick の新しいバージョンがあります",
         UpdateBalloonBody => "v{version} が公開されました。トレイアイコンから設定を開いて更新してください。",
 
         SaveWriteFailed => "{path} への書き込みに失敗しました：{e}",

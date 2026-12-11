@@ -4,8 +4,10 @@
 pub(in crate::i18n) fn app(k: crate::i18n::AppKey) -> &'static str {
     use crate::i18n::AppKey::*;
     match k {
-        TrayTooltip => "AirSnip 輕截",
+        TrayTooltip => "AirPick",
         TrayCapture => "截圖",
+        TrayStudio => "圖形編輯器",
+        TrayWhiteboard => "螢幕白板",
         TrayPinFromClipboard => "從剪貼簿貼圖",
         TraySettings => "設定...",
         TrayQuit => "結束",
@@ -40,7 +42,7 @@ pub(in crate::i18n) fn app(k: crate::i18n::AppKey) -> &'static str {
         MenuWindowClassFailed => "選單視窗類別註冊失敗",
         MenuWindowCreateFailed => "建立選單視窗失敗：{e}",
 
-        UpdateBalloonTitle => "AirSnip 有新版本",
+        UpdateBalloonTitle => "AirPick 有新版本",
         UpdateBalloonBody => "v{version} 已發佈，點系統匣圖示開啟設定更新",
 
         SaveWriteFailed => "寫入 {path} 失敗：{e}",

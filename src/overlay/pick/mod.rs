@@ -178,8 +178,9 @@ pub(super) fn is_degenerate(obj: &Object) -> bool {
                 .sum();
             pts.len() < 2 || len < 2.0
         }
-        // EDT-23 水印：单击（没拖出尺寸）也会被 `commit_draft` 补成默认框，永不丢弃
-        Kind::Watermark { .. } => false,
+        // EDT-23 水印 / STUDIO-2 扩展对象
+        Kind::Watermark { .. } | Kind::Sticker { .. } => false,
+        Kind::Pixelate { a, b, .. } => (a.x - b.x).abs() < 2.0 || (a.y - b.y).abs() < 2.0,
     }
 }
 
@@ -249,19 +250,21 @@ impl super::Overlay {
             return PickTarget::MoveSelection;
         }
         // 5)~9) 选区内按下：分流规则抽在 `inside_target`（纯函数，便于单测）
+        let hit = self.hit_object(x, y);
+        // 已选中对象本体上直接进入四向移动态（文本/直线/聚光灯/荧光笔/印章等整块均可直观挪动）
+        if let Some(sel_idx) = self.selected
+            && hit == Some(sel_idx)
+        {
+            return PickTarget::ObjBody(sel_idx);
+        }
         let on_frame_edge = self
             .selected
             .is_some_and(|i| self.doc.objects().get(i).is_some_and(|o| hit_frame_edge(o, x, y, ui)));
-        inside_target(self.effective_mode(), self.hit_object(x, y), on_frame_edge, ctrl)
-    }
-
-    /// 有效模式（ADR 0036 / ADR 0028）：贴图编辑模式选区锁定，移动态无意义（挪不动），
-    /// 按绘制态处理——否则「拖空白」会去平移锁定选区，写回矩形就歪了。
-    fn effective_mode(&self) -> Mode {
-        match self.mode {
-            Mode::Move if self.locked_selection => Mode::Draw(crate::editor::Tool::Rect),
-            other => other,
+        let target = inside_target(self.mode, hit, on_frame_edge, ctrl);
+        if self.locked_selection && target == PickTarget::MoveSelection {
+            return PickTarget::None;
         }
+        target
     }
 
     /// 选中对象占据的像素区域（**含旋转手柄**）：所有「局部重绘」脏区都从这里长出来。

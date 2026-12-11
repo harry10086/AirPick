@@ -1,4 +1,4 @@
-﻿# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: GPL-3.0-only
 # 用户可见硬编码文案扫描（I18N-4，issue #151 / ADR 0047）。
 #
 # 目的：抽完 i18n 三个月后别再长回来。做法是「已迁移范围报错、未迁移范围只统计」——
@@ -47,7 +47,8 @@ $MIGRATED = @(
     'src\render\image_asset.rs',
     'src\editor\water.rs',
     'src\overlay\water.rs',
-    'src\overlay\water_edit.rs'
+    'src\overlay\water_edit.rs',
+    'src\studio\'
 )
 
 # 永久不迁的路径（日志 / 排障报告 / 内部错误串，见 ADR 0047）」。

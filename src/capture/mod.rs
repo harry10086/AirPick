@@ -20,7 +20,8 @@ use windows::Win32::Graphics::Gdi::{
     DeleteDC, DeleteObject, GetDC, ReleaseDC, SRCCOPY, SelectObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+    CURSOR_SHOWING, CURSORINFO, DI_NORMAL, DrawIconEx, GetCursorInfo, GetIconInfo, GetSystemMetrics, ICONINFO,
+    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
 };
 
 /// 一次抓屏结果：整个虚拟屏幕的像素与原点。
@@ -80,6 +81,114 @@ fn swap_rb_parallel(buf: &mut [u8]) {
             });
         }
     });
+}
+
+/// 将当前系统鼠标光标绘制到抓屏结果上（支持彩色光标、半透明光标与单色 XOR I-beam 光标）。
+pub fn overlay_cursor(screen: &mut CapturedScreen) {
+    const PATCH: i32 = 64;
+    unsafe {
+        let mut ci = CURSORINFO {
+            cbSize: size_of::<CURSORINFO>() as u32,
+            ..Default::default()
+        };
+        if GetCursorInfo(&mut ci).is_err() || (ci.flags.0 & CURSOR_SHOWING.0) == 0 || ci.hCursor.is_invalid() {
+            return;
+        }
+        let mut ii = ICONINFO::default();
+        let (hx, hy) = if GetIconInfo(ci.hCursor.into(), &mut ii).is_ok() {
+            if !ii.hbmMask.is_invalid() {
+                let _ = DeleteObject(ii.hbmMask.into());
+            }
+            if !ii.hbmColor.is_invalid() {
+                let _ = DeleteObject(ii.hbmColor.into());
+            }
+            (ii.xHotspot as i32, ii.yHotspot as i32)
+        } else {
+            (0, 0)
+        };
+        let cx = ci.ptScreenPos.x - screen.origin_x - hx;
+        let cy = ci.ptScreenPos.y - screen.origin_y - hy;
+        let (sw, sh) = (screen.width as i32, screen.height as i32);
+        if cx + PATCH <= 0 || cy + PATCH <= 0 || cx >= sw || cy >= sh {
+            return;
+        }
+
+        let hdc_mem = CreateCompatibleDC(None);
+        if hdc_mem.0.is_null() {
+            return;
+        }
+        let bmi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: PATCH,
+                biHeight: -PATCH,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits: *mut std::ffi::c_void = null_mut();
+        let Ok(hbmp) = CreateDIBSection(None, &bmi, DIB_RGB_COLORS, &mut bits, None, 0) else {
+            let _ = DeleteDC(hdc_mem);
+            return;
+        };
+        if bits.is_null() {
+            let _ = DeleteObject(hbmp.into());
+            let _ = DeleteDC(hdc_mem);
+            return;
+        }
+        let old = SelectObject(hdc_mem, hbmp.into());
+        let dib = std::slice::from_raw_parts_mut(bits as *mut u8, (PATCH * PATCH * 4) as usize);
+        dib.fill(0);
+
+        // 先把底图局部区域考入 32 位 DIB（RGBA → BGRA），使 DrawIconEx 能正确处理单色 XOR 光标与半透明阴影
+        for py in 0..PATCH {
+            let sy = cy + py;
+            if sy < 0 || sy >= sh {
+                continue;
+            }
+            for px in 0..PATCH {
+                let sx = cx + px;
+                if sx < 0 || sx >= sw {
+                    continue;
+                }
+                let soff = ((sy as usize) * (sw as usize) + sx as usize) * 4;
+                let doff = ((py as usize) * (PATCH as usize) + px as usize) * 4;
+                dib[doff] = screen.rgba[soff + 2];
+                dib[doff + 1] = screen.rgba[soff + 1];
+                dib[doff + 2] = screen.rgba[soff];
+                dib[doff + 3] = 255;
+            }
+        }
+
+        let _ = DrawIconEx(hdc_mem, 0, 0, ci.hCursor.into(), 0, 0, 0, None, DI_NORMAL);
+
+        // 写回抓屏缓冲（BGRA → RGBA，保持不透明）
+        for py in 0..PATCH {
+            let sy = cy + py;
+            if sy < 0 || sy >= sh {
+                continue;
+            }
+            for px in 0..PATCH {
+                let sx = cx + px;
+                if sx < 0 || sx >= sw {
+                    continue;
+                }
+                let soff = ((sy as usize) * (sw as usize) + sx as usize) * 4;
+                let doff = ((py as usize) * (PATCH as usize) + px as usize) * 4;
+                screen.rgba[soff] = dib[doff + 2];
+                screen.rgba[soff + 1] = dib[doff + 1];
+                screen.rgba[soff + 2] = dib[doff];
+                screen.rgba[soff + 3] = 255;
+            }
+        }
+
+        let _ = SelectObject(hdc_mem, old);
+        let _ = DeleteObject(hbmp.into());
+        let _ = DeleteDC(hdc_mem);
+    }
 }
 
 /// 抓取屏幕指定区域（长截图逐帧采集视口用，LNG-2/3）。

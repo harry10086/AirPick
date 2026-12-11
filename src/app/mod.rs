@@ -44,6 +44,8 @@ pub const WM_PIN_EDIT_REQUEST: u32 = WM_APP + 8;
 pub const WM_PIN_EDIT_DONE: u32 = WM_APP + 9;
 /// 贴图窗口 → 主窗口：请求「另存为」（wparam = 贴图句柄，OUT-2）。
 pub const WM_PIN_SAVE_REQUEST: u32 = WM_APP + 10;
+/// 图形编辑器 → 主窗口：请求打开设置面板（STUDIO-12）。
+pub const WM_OPEN_SETTINGS: u32 = WM_APP + 11;
 
 /// 截图覆盖层是否在运行（跨线程；截图期间撤销全局贴图热键）。
 /// 鼠标热键（`mouse`）共用：截图期间同样不响应鼠标贴图键。
@@ -54,12 +56,16 @@ static OVERLAY_RUNNING: AtomicBool = AtomicBool::new(false);
 pub const ID_TRAY: u32 = 1;
 pub const ID_HOTKEY_SHOT: i32 = 101;
 pub const ID_HOTKEY_PIN: i32 = 102;
+pub const ID_HOTKEY_WHITEBOARD: i32 = 103;
 
 /// 托盘菜单项 id（供 `tray` 子模块使用）。
 pub const IDM_SHOT: usize = 40001;
 pub const IDM_PIN: usize = 40002;
 pub const IDM_SETTINGS: usize = 40003;
 pub const IDM_EXIT: usize = 40004;
+pub const IDM_STUDIO: usize = 40005;
+pub const IDM_WHITEBOARD: usize = 40006;
+pub const IDM_QUICK_SHOT: usize = 40007;
 
 /// 启动后延迟检查更新的定时器 id（SYS-7）：一次性触发后立即 KillTimer，不常驻轮询。
 pub const TIMER_UPDATE_CHECK: usize = 0x7B01;
@@ -184,7 +190,7 @@ pub fn main_window() -> Option<HWND> {
 /// `owner` 为 None 时使用当前活动窗口；`flags` 为 MB_* 组合。
 pub fn message_box(owner: Option<HWND>, text: &str, flags: MESSAGEBOX_STYLE) {
     let ws: Vec<u16> = text.encode_utf16().chain([0]).collect();
-    unsafe { MessageBoxW(owner, PCWSTR(ws.as_ptr()), w!("AirSnip"), flags) };
+    unsafe { MessageBoxW(owner, PCWSTR(ws.as_ptr()), w!("AirPick"), flags) };
 }
 
 /// 将字符串写入固定长度 u16 数组（用于 NOTIFYICONDATAW.szTip 等）。

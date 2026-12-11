@@ -11,14 +11,17 @@ pub mod diagnose;
 pub mod editor;
 pub mod i18n;
 pub mod longshot;
+pub mod ocr;
 pub mod output;
 pub mod overlay;
 pub mod perf;
 pub mod pin;
 pub mod render;
 pub mod settings;
+pub mod studio;
 pub mod theme;
 pub mod update;
+pub mod whiteboard;
 
 fn main() {
     std::process::exit(app::run());

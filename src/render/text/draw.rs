@@ -175,6 +175,32 @@ pub(crate) fn draw(pixmap: &mut Pixmap, pos: Point, text: &str, spec: &super::Fo
     draw_wrapped(pixmap, pos, text, spec, color, tr, None);
 }
 
+/// 竖向排版栅格化：每列自上而下居中逐字绘制，`\n` 换下一列。
+pub(crate) fn draw_vertical(
+    pixmap: &mut Pixmap,
+    pos: Point,
+    text: &str,
+    spec: &super::FontSpec,
+    color: [u8; 4],
+    tr: Transform,
+) {
+    let (col_w, step_y) = super::vertical_cell(spec);
+    let mut buf = [0u8; 4];
+    for (ci, col) in text.split('\n').enumerate() {
+        let cx = pos.x + ci as f32 * col_w;
+        for (ri, ch) in col.chars().enumerate() {
+            if ch.is_whitespace() {
+                continue;
+            }
+            let s = ch.encode_utf8(&mut buf);
+            let (cw, _) = super::measure(s, spec);
+            let x = cx + ((col_w - cw) * 0.5).max(0.0);
+            let y = pos.y + ri as f32 * step_y;
+            draw_wrapped(pixmap, Point::new(x, y), s, spec, color, tr, None);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

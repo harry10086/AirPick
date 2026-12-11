@@ -23,11 +23,15 @@ pub(super) fn toolbar_rows(mut y: i32, s: f32, items: &mut Vec<Item>) {
     let pad = (PAD as f32 * s) as i32;
     let gap = (GRID_GAP as f32 * s) as i32;
     let group_h = (GROUP_H as f32 * s) as i32;
+    let group_gap = (7.0 * s) as i32;
     let (left, right) = (nav_w + pad, w - pad);
     let cols = toolbar_columns(crate::i18n::current(), s, right - left) as i32;
     let row_h = toolbar_row_h(s, cols);
-    for g in ToolbarGroup::ALL {
-        let head = mk_row_tall(RowId::ToolbarGroup(g), RowKind::Group, g.title(), y, s, group_h);
+    for (gi, g) in ToolbarGroup::ALL.iter().enumerate() {
+        if gi > 0 {
+            y += group_gap;
+        }
+        let head = mk_row_tall(RowId::ToolbarGroup(*g), RowKind::Group, g.title(), y, s, group_h);
         items.push(Item::Row(head));
         y += group_h;
         let cell_w = (right - left - gap * (cols - 1)) / cols;
@@ -105,9 +109,10 @@ fn toolbar_row_h(s: f32, cols: i32) -> i32 {
     if rows == 0 {
         return full_h;
     }
-    // 页脚提示占 26px（`hint_y`）+ 4px 呼吸空间
-    let avail = (H - CONTENT_HEADER_H as i32 - GROUP_H * groups - 30) as f32 * s;
-    ((avail / rows as f32) as i32).clamp((32.0 * s) as i32, full_h)
+    // 页脚提示占 26px（`hint_y`）+ 4px 呼吸空间 + 组间 7px 卡片间距
+    let group_gaps = 7 * (groups - 1).max(0);
+    let avail = (H - CONTENT_HEADER_H as i32 - GROUP_H * groups - group_gaps - 30) as f32 * s;
+    ((avail / rows as f32) as i32).clamp((28.0 * s) as i32, full_h)
 }
 
 #[cfg(test)]

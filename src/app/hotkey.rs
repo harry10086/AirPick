@@ -7,7 +7,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{MB_ICONINFORMATION, MB_ICONWARNING, MB_OK};
 
-use super::{App, ID_HOTKEY_PIN, ID_HOTKEY_SHOT, message_box, mouse};
+use super::{App, ID_HOTKEY_PIN, ID_HOTKEY_SHOT, ID_HOTKEY_WHITEBOARD, message_box, mouse};
 
 const ERROR_HOTKEY_ALREADY_REGISTERED: u32 = 1409;
 
@@ -18,6 +18,7 @@ impl App {
         unsafe {
             let _ = UnregisterHotKey(Some(self.hwnd), ID_HOTKEY_SHOT);
             let _ = UnregisterHotKey(Some(self.hwnd), ID_HOTKEY_PIN);
+            let _ = UnregisterHotKey(Some(self.hwnd), ID_HOTKEY_WHITEBOARD);
         }
         let hk = &self.config.hotkey;
         use crate::i18n::AppKey as A;
@@ -28,6 +29,12 @@ impl App {
             A::HotkeyNameCapture.text(),
         );
         self.register_one(ID_HOTKEY_PIN, hk.pin_key, hk.pin_modifiers, A::HotkeyNamePin.text());
+        self.register_one(
+            ID_HOTKEY_WHITEBOARD,
+            hk.whiteboard_key,
+            hk.whiteboard_modifiers,
+            A::TrayWhiteboard.text(),
+        );
     }
 
     fn register_one(&self, id: i32, key: u32, modifiers: u32, name: &str) {
@@ -87,6 +94,7 @@ impl App {
             ID_HOTKEY_PIN => {
                 crate::pin::from_clipboard(self.hinstance, self.config.pin_position, self.config.pin_border)
             }
+            ID_HOTKEY_WHITEBOARD => self.open_whiteboard(),
             _ => {}
         }
     }

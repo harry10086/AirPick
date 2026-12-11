@@ -16,19 +16,32 @@ keys!(
         GeneralAutostart,
         GeneralConfirmCancel,
         GeneralLanguage,
-        /// 贴图初始位置：截在原位（关态文案）。
+        GeneralPinPosition,
+        /// 贴图初始位置：截在原位。
         GeneralPinOriginal,
-        /// 贴图初始位置：屏幕中间（开态文案）。
+        /// 贴图初始位置：屏幕中央。
         GeneralPinCenter,
-        /// 双击选区空白：复制截图（关态文案）。
+        GeneralDoubleClick,
+        /// 双击选区：复制截图。
         GeneralDoubleClickCopy,
-        /// 双击选区空白：贴到屏幕（开态文案）。
+        /// 双击选区：贴到屏幕。
         GeneralDoubleClickPin,
+        /// 双击选区：打开图形编辑器。
+        GeneralDoubleClickStudio,
+        /// 框选后自动进入图形编辑器。
+        GeneralAutoOpenStudio,
+        GeneralAutoCopy,
+        GeneralCaptureCursor,
+        GeneralAutoStudioOff,
+        GeneralAutoStudioOpen,
+        GeneralAutoStudioMin,
         GeneralWindowSnap,
         GeneralControlSnap,
         GeneralOpenLogFolder,
         /// 通用页「打开日志文件夹」按钮文案（SYS-9）。
         GeneralOpenLogFolderBtn,
+        GeneralOcrApi,
+        GeneralOcrApiBtn,
 
         // ── 语言（settings.language.*；语言自称不走表）──
         LanguageFollowSystem,
@@ -68,6 +81,8 @@ keys!(
         SlotTextRow,
         SlotPin,
         SlotLongshot,
+        SlotStudio,
+        SlotOcr,
         SlotCopy,
         SlotSave,
         SlotQuickSave,
@@ -79,6 +94,7 @@ keys!(
         KeyTabOutput,
         KeyTabTools,
         KeyShot,
+        KeyWhiteboard,
         KeyRecapture,
         KeyFullscreen,
         KeyLastArea,
@@ -146,6 +162,8 @@ keys!(
         VarEnv,
 
         // ── 外观页（settings.appearance.*）──
+        AppearanceTheme,
+        AppearanceScale,
         ThemeFollowSystem,
         ThemeLight,
         ThemeDark,

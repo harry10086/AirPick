@@ -4,8 +4,10 @@
 pub(in crate::i18n) fn app(k: crate::i18n::AppKey) -> &'static str {
     use crate::i18n::AppKey::*;
     match k {
-        TrayTooltip => "AirSnip",
+        TrayTooltip => "AirPick",
         TrayCapture => "Screenshot",
+        TrayStudio => "Image Editor",
+        TrayWhiteboard => "Whiteboard",
         TrayPinFromClipboard => "Pin from clipboard",
         TraySettings => "Settings...",
         TrayQuit => "Exit",
@@ -46,7 +48,7 @@ pub(in crate::i18n) fn app(k: crate::i18n::AppKey) -> &'static str {
         MenuWindowClassFailed => "Failed to register the menu window class",
         MenuWindowCreateFailed => "Failed to create the menu window: {e}",
 
-        UpdateBalloonTitle => "AirSnip update available",
+        UpdateBalloonTitle => "AirPick update available",
         UpdateBalloonBody => "v{version} is out. Click the tray icon to open Settings and update.",
 
         SaveWriteFailed => "Failed to write {path}: {e}",

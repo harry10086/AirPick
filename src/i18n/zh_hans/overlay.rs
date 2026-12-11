@@ -24,6 +24,8 @@ pub(in crate::i18n) fn overlay(k: crate::i18n::OverlayKey) -> &'static str {
         TipRedo => "重做",
         TipPin => "贴图",
         TipLongshot => "长截图",
+        TipStudio => "在图形编辑器中打开",
+        TipOcr => "文字识别与翻译 (OCR)",
         TipCopy => "复制",
         TipSave => "保存（另存为）",
         TipQuickSave => "快速保存",
