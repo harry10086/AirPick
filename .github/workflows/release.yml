@@ -89,9 +89,19 @@ jobs:
       - name: 构建 release
         run: cargo build --release --locked
 
+      - name: 检测可选签名配置
+        id: secrets-check
+        shell: pwsh
+        env:
+          HAS_SIGNPATH: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+          HAS_UPDATE_KEY: ${{ secrets.UPDATE_KEY_HEX != '' }}
+        run: |
+          "has_signpath=$($env:HAS_SIGNPATH.ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "has_update_key=$($env:HAS_UPDATE_KEY.ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
       # ---- 代码签名（可选：配置了 SIGNPATH_API_TOKEN 才执行）----
       - name: 上传未签名 exe
-        if: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+        if: steps.secrets-check.outputs.has_signpath == 'true'
         id: unsigned-artifact
         uses: actions/upload-artifact@v7
         with:
@@ -102,7 +112,7 @@ jobs:
           retention-days: 1
 
       - name: SignPath 签名
-        if: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+        if: steps.secrets-check.outputs.has_signpath == 'true'
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -116,7 +126,7 @@ jobs:
           output-artifact-directory: signed
 
       - name: 用签名后的 exe 替换构建产物
-        if: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+        if: steps.secrets-check.outputs.has_signpath == 'true'
         shell: pwsh
         run: |
           $signed = Get-ChildItem -Path signed -Filter 'airsnip.exe' -Recurse | Select-Object -First 1
@@ -129,7 +139,7 @@ jobs:
 
       # 私钥只在本 runner 的临时用户目录里存在（可选：配置了 UPDATE_KEY_HEX 才生成签名清单）。
       - name: 还原更新签名私钥
-        if: ${{ secrets.UPDATE_KEY_HEX != '' }}
+        if: steps.secrets-check.outputs.has_update_key == 'true'
         shell: pwsh
         env:
           UPDATE_KEY_HEX: ${{ secrets.UPDATE_KEY_HEX }}
@@ -146,7 +156,7 @@ jobs:
         run: ./scripts/package.ps1 -SkipBuild
 
       - name: 生成并签名更新清单
-        if: ${{ secrets.UPDATE_KEY_HEX != '' }}
+        if: steps.secrets-check.outputs.has_update_key == 'true'
         shell: pwsh
         run: ./scripts/gen-latest-json.ps1
 
