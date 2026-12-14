@@ -18,7 +18,10 @@ pub enum Checked {
     Available(Update),
 }
 
-/// 同步检查：依次尝试各镜像，第一个成功解析并验签的清单生效。
+/// 同步检查：
+/// 1) 优先依次尝试各镜像获取已签名的 `latest.json` 并验签；
+/// 2) 若仓库未发布 `latest.json`（如未配置签名私钥的 Fork Release），自动回退查询 GitHub Releases API，
+///    正确识别「已是最新」或「发现新版本」（不再把 404 误报为检查失败/重试）。
 /// 用户点了「跳过此版本」时，该版本的清单视为「已是最新」。
 pub fn check(skipped: Option<&str>) -> Result<Checked, String> {
     let mut errors = Vec::new();
@@ -27,26 +30,81 @@ pub fn check(skipped: Option<&str>) -> Result<Checked, String> {
             Ok(manifest) => {
                 // 验签在最前面：不验签就不该相信清单里的任何字段
                 manifest.verify()?;
-                let remote = Version::parse(&manifest.version)
-                    .ok_or_else(|| format!("清单版本号无法解析：{}", manifest.version))?;
-                if let Some(skip) = skipped
-                    && skip == manifest.version
-                {
-                    return Ok(Checked::UpToDate);
-                }
-                if !remote.is_newer_than(&version::current()) {
-                    return Ok(Checked::UpToDate);
-                }
-                return Ok(Checked::Available(Update {
-                    manifest,
-                    version: remote,
-                }));
+                return evaluate_manifest(manifest, skipped);
             }
             // 单个镜像失败继续试下一个；全部失败时把最后一个原因带出去
             Err(e) => errors.push(e),
         }
     }
-    Err(errors.pop().unwrap_or_else(|| "没有可用的下载线路".into()))
+    match fetch_github_release(endpoints::LATEST_RELEASE_API) {
+        Ok(manifest) => evaluate_manifest(manifest, skipped),
+        Err(api_err) => Err(errors.pop().unwrap_or(api_err)),
+    }
+}
+
+fn evaluate_manifest(manifest: Manifest, skipped: Option<&str>) -> Result<Checked, String> {
+    let remote =
+        Version::parse(&manifest.version).ok_or_else(|| format!("清单版本号无法解析：{}", manifest.version))?;
+    if let Some(skip) = skipped
+        && skip == manifest.version
+    {
+        return Ok(Checked::UpToDate);
+    }
+    if !remote.is_newer_than(&version::current()) {
+        return Ok(Checked::UpToDate);
+    }
+    Ok(Checked::Available(Update {
+        manifest,
+        version: remote,
+    }))
+}
+
+#[derive(serde::Deserialize)]
+struct GhRelease {
+    tag_name: String,
+    #[serde(default)]
+    published_at: String,
+    #[serde(default)]
+    body: String,
+    #[serde(default)]
+    assets: Vec<GhAsset>,
+}
+
+#[derive(serde::Deserialize)]
+struct GhAsset {
+    name: String,
+    browser_download_url: String,
+    #[serde(default)]
+    digest: Option<String>,
+}
+
+/// 从 GitHub Releases API 解析最新版本与 `.exe` 资产（支持 GitHub 自动提供的 `sha256:...` 摘要）。
+fn fetch_github_release(url: &str) -> Result<Manifest, String> {
+    let bytes = http::get_bytes(url)?;
+    parse_github_release(&bytes)
+}
+
+fn parse_github_release(bytes: &[u8]) -> Result<Manifest, String> {
+    let rel: GhRelease = serde_json::from_slice(bytes).map_err(|e| format!("Release 数据非法：{e}"))?;
+    let version = rel.tag_name.trim().trim_start_matches(['v', 'V']).to_string();
+    let exe = rel
+        .assets
+        .iter()
+        .find(|a| a.name.to_ascii_lowercase().ends_with(".exe"));
+    let url = exe.map(|a| a.browser_download_url.clone()).unwrap_or_default();
+    let sha256 = exe
+        .and_then(|a| a.digest.as_deref())
+        .and_then(|d| d.strip_prefix("sha256:"))
+        .unwrap_or("")
+        .to_string();
+    Ok(Manifest {
+        version,
+        pub_date: rel.published_at,
+        notes: rel.body,
+        url,
+        sha256,
+        signature: String::new(),
+    })
 }
 
 /// 取并解析清单（不做验签，由调用方统一处理）。
@@ -114,5 +172,22 @@ mod tests {
             serde_json::from_str::<Manifest>(bad).is_err(),
             "缺 url/sha256/signature 应报错"
         );
+    }
+
+    #[test]
+    fn parses_github_release_fallback() {
+        let json = br#"{
+            "tag_name": "v1.1.4",
+            "published_at": "2026-12-14T06:50:00Z",
+            "body": "notes",
+            "assets": [
+                {"name": "AirPick-v1.1.4-win-x64.zip", "browser_download_url": "https://github.com/harry10086/AirPick/releases/download/v1.1.4/AirPick-v1.1.4-win-x64.zip"},
+                {"name": "AirPick-v1.1.4-win-x64.exe", "browser_download_url": "https://github.com/harry10086/AirPick/releases/download/v1.1.4/AirPick-v1.1.4-win-x64.exe", "digest": "sha256:0123456789abcdef"}
+            ]
+        }"#;
+        let m = parse_github_release(json).expect("应能解析 GitHub Release JSON");
+        assert_eq!(m.version, "1.1.4");
+        assert!(m.url.ends_with("AirPick-v1.1.4-win-x64.exe"));
+        assert_eq!(m.sha256, "0123456789abcdef");
     }
 }

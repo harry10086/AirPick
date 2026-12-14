@@ -6,8 +6,11 @@
 //!   所以清单里存规范地址即可，换镜像不用重新发版（见 ADR 0018）。
 //! - 顺序：三个 `gh-proxy` 镜像 → GitHub 直连兜底。任何一个成功就停止尝试。
 
-/// GitHub 规范地址：最新版清单。
+/// GitHub 规范地址：最新版清单（配置签名私钥发布时优先使用）。
 pub const LATEST_MANIFEST: &str = "https://github.com/harry10086/AirPick/releases/latest/download/latest.json";
+
+/// GitHub Releases API 兜底地址：未发布签名 `latest.json` 时直接查询最新 Release 版本与安装包。
+pub const LATEST_RELEASE_API: &str = "https://api.github.com/repos/harry10086/AirPick/releases/latest";
 
 /// 加速镜像前缀（镜像站把 GitHub 地址原样接在后面）。
 pub const MIRRORS: [&str; 3] = [

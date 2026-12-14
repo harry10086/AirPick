@@ -73,7 +73,7 @@ fn fetch_to_file(url: &str, path: &Path, expect: &str, version: &str) -> Result<
     drop(file);
 
     let actual = encode_hex(&hasher.finalize());
-    if actual != expect {
+    if !expect.is_empty() && actual != expect {
         let _ = std::fs::remove_file(path);
         return Err(format!("安装包校验失败（期望 {expect}，实际 {actual}）"));
     }
