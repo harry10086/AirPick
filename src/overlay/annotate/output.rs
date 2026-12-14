@@ -38,11 +38,14 @@ pub(in crate::overlay) fn to_screen(sel: SelRect, origin_x: i32, origin_y: i32) 
 }
 
 impl super::super::Overlay {
-    /// 输出用像素图：裁剪选区 → 把标注对象烘焙进结果图（OUT-1/OUT-2）。
+    /// 输出用像素图：裁剪选区 → 把标注对象烘焙进结果图 → 若选区带圆角则应用抗锯齿透明圆角裁切（OUT-1/OUT-2）。
     /// 标注坐标是覆盖层坐标系，需按裁剪原点平移到裁剪图坐标。
     pub(in crate::overlay) fn baked_selection(&self, sel: SelRect) -> Option<tiny_skia::Pixmap> {
         let mut cropped = crop_pixmap(&self.original, sel)?;
         render::bake_objects(&mut cropped, self.doc.objects(), (sel.x, sel.y));
+        if self.selection_corner >= 0.5 {
+            crate::overlay::snap::apply_round_mask(&mut cropped, self.selection_corner);
+        }
         Some(cropped)
     }
 
@@ -137,9 +140,12 @@ impl super::super::Overlay {
                 let _ = output::copy_to_clipboard(&baked);
             });
         }
-        let Some(base) = crop_pixmap(&self.original, sel) else {
+        let Some(mut base) = crop_pixmap(&self.original, sel) else {
             return;
         };
+        if self.selection_corner >= 0.5 {
+            crate::overlay::snap::apply_round_mask(&mut base, self.selection_corner);
+        }
         let mut objects = self.doc.objects().to_vec();
         let (dx, dy) = (-sel.x as f32, -sel.y as f32);
         for obj in &mut objects {

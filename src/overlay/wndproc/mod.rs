@@ -124,7 +124,13 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARA
                 && !overlay.over_line_menu(ox, oy)
                 && !overlay.climb_snap(delta > 0)
             {
-                overlay.on_mouse_wheel(sx, sy, delta, ctrl_down());
+                let alt = unsafe {
+                    (windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState(
+                        windows::Win32::UI::Input::KeyboardAndMouse::VK_MENU.0 as i32,
+                    ) & -0x8000i16)
+                        != 0
+                };
+                overlay.on_mouse_wheel(sx, sy, delta, ctrl_down(), alt);
             }
             LRESULT(0)
         }

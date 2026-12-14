@@ -42,7 +42,7 @@ const RETRY_DELAYS_MS: [u64; 6] = [10, 20, 40, 80, 160, 320];
 pub fn copy_to_clipboard(pixmap: &Pixmap) -> Result<(), String> {
     let w = pixmap.width() as u32;
     let h = pixmap.height() as u32;
-    let bgra = rgba_to_bgra(pixmap.data());
+    let bgra = rgba_to_dib_bgra(pixmap.data());
 
     // 第一段：只用 BGRA 把 `CF_DIB` 落进剪贴板。这一段决定「多久能粘」。
     write_dib_with_retry(w, h, &bgra)?;
@@ -191,6 +191,25 @@ unsafe fn write_png(bytes: &[u8]) -> Result<(), String> {
     }
 }
 
+/// 供 `CF_DIB` 使用的 BGRA 缓冲：透明/半透明角（如圆角截图）预先叠白底，
+/// 避免忽略 DIB alpha 的老程序出现黑角；现代程序读取附加的 `PNG` 格式仍保留完整透明通道。
+fn rgba_to_dib_bgra(rgba: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(rgba.len());
+    for px in rgba.chunks_exact(4) {
+        let a = px[3];
+        if a == 255 {
+            out.extend_from_slice(&[px[2], px[1], px[0], 255]);
+        } else {
+            let inv = 255u16 - a as u16;
+            let r = (px[0] as u16 + inv).min(255) as u8;
+            let g = (px[1] as u16 + inv).min(255) as u8;
+            let b = (px[2] as u16 + inv).min(255) as u8;
+            out.extend_from_slice(&[b, g, r, 255]);
+        }
+    }
+    out
+}
+
 /// RGBA → BGRA（就地语义复制出新缓冲）。
 pub(in crate::output) fn rgba_to_bgra(rgba: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(rgba.len());
@@ -200,8 +219,35 @@ pub(in crate::output) fn rgba_to_bgra(rgba: &[u8]) -> Vec<u8> {
     out
 }
 
-/// 编码 PNG（快速压缩）。
+/// 编码 PNG（快速压缩；tiny-skia 内部为预乘 RGBA，写出 PNG 前自动对半透明像素反预乘，
+/// 消除圆角/透明边缘的暗色镶边；全不透明图零额外拷贝）。
 pub(in crate::output) fn encode_png(pixmap: &Pixmap) -> Result<Vec<u8>, String> {
+    let raw = pixmap.data();
+    let has_semi = raw.chunks_exact(4).any(|px| px[3] > 0 && px[3] < 255);
+    let straight: Vec<u8>;
+    let data = if has_semi {
+        straight = raw
+            .chunks_exact(4)
+            .flat_map(|px| {
+                let a = px[3];
+                if a == 255 || a == 0 {
+                    [px[0], px[1], px[2], a]
+                } else {
+                    let a16 = a as u16;
+                    let half = a16 / 2;
+                    [
+                        ((px[0] as u16 * 255 + half) / a16).min(255) as u8,
+                        ((px[1] as u16 * 255 + half) / a16).min(255) as u8,
+                        ((px[2] as u16 * 255 + half) / a16).min(255) as u8,
+                        a,
+                    ]
+                }
+            })
+            .collect();
+        &straight[..]
+    } else {
+        raw
+    };
     let mut out = Vec::new();
     {
         let mut enc = png::Encoder::new(&mut out, pixmap.width(), pixmap.height());
@@ -209,7 +255,7 @@ pub(in crate::output) fn encode_png(pixmap: &Pixmap) -> Result<Vec<u8>, String> 
         enc.set_depth(png::BitDepth::Eight);
         enc.set_compression(png::Compression::Fast);
         let mut writer = enc.write_header().map_err(|e| e.to_string())?;
-        writer.write_image_data(pixmap.data()).map_err(|e| e.to_string())?;
+        writer.write_image_data(data).map_err(|e| e.to_string())?;
     }
     Ok(out)
 }

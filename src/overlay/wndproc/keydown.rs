@@ -61,6 +61,10 @@ pub(super) fn on_keydown(overlay: &mut Overlay, hwnd: HWND, wparam: WPARAM) -> L
     match vk {
         // Esc：与右键共用分层取消（先收面板 / 取消输入；有标注则二次确认，OUT-3/ADR 0027）
         0x1B => overlay.on_cancel(cancel_hint::KEY_ESCAPE),
+        // Tab：窗口吸附时一键在「内部子控件 ↔ 整个顶层窗口」之间切换
+        0x09 if overlay.selection.is_none() => {
+            overlay.toggle_snap_window();
+        }
         0x0D => overlay.finish_output(), // Enter：普通=复制关闭，编辑=写回贴图（ADR 0028）
         0x43 if ctrl_down() => overlay.on_copy(), // Ctrl+C
         // STUDIO-1：图形编辑器快捷键（默认 E，可在设置中修改），普通截图与贴图编辑均生效

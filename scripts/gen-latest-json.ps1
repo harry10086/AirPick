@@ -1,4 +1,4 @@
-﻿# 生成并签名自动更新清单 latest.json（SYS-7）
+# 生成并签名自动更新清单 latest.json（SYS-7）
 # 用法：pwsh -File scripts/gen-latest-json.ps1 -Notes "本次更新说明"
 #       先跑 scripts/package.ps1 产出 dist\airsnip-v{版本}-win-x64.exe
 #

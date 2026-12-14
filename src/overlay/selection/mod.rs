@@ -147,6 +147,14 @@ impl super::Overlay {
                             }
                         }
                     }
+                } else if self.selection_corner >= 0.5 {
+                    let frect = (
+                        sel.x as f32,
+                        sel.y as f32,
+                        (sel.x + sel.w) as f32,
+                        (sel.y + sel.h) as f32,
+                    );
+                    restore_glow(&mut self.display, &self.original, overlap, frect, self.selection_corner);
                 } else {
                     blit_region(&mut self.display, &self.original, overlap);
                 }
@@ -183,14 +191,14 @@ impl super::Overlay {
         // 3) 选区边框与手柄（只在与选区装饰区域相交时重画）
         if let Some(sel) = self.selection {
             if intersect_rect(expand_rect(sel, self.dirty_pad()), region).is_some() {
-                draw_rect(&mut self.display, sel, self.ui);
+                draw_rect(&mut self.display, sel, self.selection_corner, self.ui);
                 draw_handles(&mut self.display, sel, self.ui);
             }
         } else if let Some(cand) = self.snap.candidate
             && intersect_rect(expand_rect(cand, 2), region).is_some()
         {
             // 3b) 候选框：只有一条强调色细边，不画手柄（预览不是已确认）
-            super::snap::draw_candidate(&mut self.display, cand, self.ui);
+            super::snap::draw_candidate(&mut self.display, cand, self.snap.corner, self.ui);
         }
         // 4) 工具栏
         let state = self.bar_state();

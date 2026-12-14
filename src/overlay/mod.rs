@@ -90,6 +90,8 @@ pub struct Overlay {
     /// 界面缩放（按光标所在显示器 DPI，CAP-5）：工具栏、手柄、尺寸提示与光标随之缩放。
     pub ui: ui::Ui,
     pub selection: Option<SelRect>,
+    /// 选区圆角半径（物理像素，0 = 直角；窗口/控件吸附时自动识别，支持 `Alt + 滚轮` 微调）。
+    pub selection_corner: f32,
     phase: Phase,
     drag: Option<Drag>,
     /// 标注文档（对象列表 + 撤销/重做，EDT-1/EDT-2/EDT-7）。

@@ -82,7 +82,8 @@ fn raw_window_rect(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
     nonempty(rc)
 }
 
-/// DWM 扩展边框（屏幕物理像素）：去掉不可见的缩放边框与阴影，与视觉边界一致。
+/// DWM 扩展边框（屏幕物理像素）：去掉不可见的缩放边框与阴影；
+/// 对 Win11 非最大化圆角窗口额外内缩 1px（200% DPI 为 2px）去掉 DWM 半透明外描边，彻底避免四边漏出背景像素。
 fn dwm_frame_rect(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
     let mut rc = RECT::default();
     unsafe {
@@ -94,6 +95,13 @@ fn dwm_frame_rect(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
         )
     }
     .ok()?;
+    let inset = super::corner::win11_border_inset(hwnd.0 as isize);
+    if inset > 0 && (rc.right - rc.left) > inset * 2 + 8 && (rc.bottom - rc.top) > inset * 2 + 8 {
+        rc.left += inset;
+        rc.top += inset;
+        rc.right -= inset;
+        rc.bottom -= inset;
+    }
     nonempty(rc)
 }
 

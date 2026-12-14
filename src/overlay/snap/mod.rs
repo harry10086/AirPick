@@ -6,10 +6,12 @@
 
 mod anim;
 mod control;
+mod corner;
 mod draw;
 mod hit;
 mod levels;
 
+pub(in crate::overlay) use corner::{apply_round_mask, detect_candidate_corner};
 pub(in crate::overlay) use draw::{draw_candidate, shade_candidate};
 
 use windows::Win32::Foundation::POINT;
@@ -48,6 +50,7 @@ pub(super) struct Pending {
     pub(super) x: i32,
     pub(super) y: i32,
     pub(super) rect: SelRect,
+    pub(super) corner: f32,
 }
 
 /// 候选的矩形还在，不重查的光标移动上限（像素）：在「大元素」（比如整个文档）里
@@ -77,6 +80,8 @@ pub(super) struct Snap {
     last_query: Option<(i32, i32)>,
     /// 正在做的大小过渡（`None` = 静止）。
     anim: Option<anim::Anim>,
+    /// 自动识别出的候选圆角半径（物理像素，0 = 直角）。
+    pub(super) corner: f32,
     /// 按下但还没决定「选整窗」还是「自由框选」。
     pub(super) pending: Option<Pending>,
 }
@@ -189,6 +194,7 @@ impl Snap {
         self.levels.clear();
         self.last_query = None;
         self.anim = None;
+        self.corner = 0.0;
         (self.candidate.take(), self.window.take())
     }
 }

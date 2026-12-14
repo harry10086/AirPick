@@ -225,7 +225,8 @@ impl super::super::Overlay {
             self.down_started_draw = true;
             self.set_selected(None);
             self.phase = Phase::Adjusting;
-            // 窗口吸附单击是用户自己确定的选区：计入「上次区域」（ADR 0040）
+            // 窗口吸附单击是用户自己确定的选区：计入「上次区域」（ADR 0040）并继承自动识别的圆角半径
+            self.selection_corner = p.corner;
             self.remember_selection(p.rect);
             self.set_selection(Some(p.rect));
             // 但**窗口**那一块（半亮区）没有装饰、也不在选区脏区里（ADR 0039 三档亮度）：
@@ -324,7 +325,12 @@ impl super::super::Overlay {
         if !rect.contains(x, y) {
             return false;
         }
-        self.snap.pending = Some(super::super::snap::Pending { x, y, rect });
+        self.snap.pending = Some(super::super::snap::Pending {
+            x,
+            y,
+            rect,
+            corner: self.snap.corner,
+        });
         true
     }
 
@@ -347,6 +353,7 @@ impl super::super::Overlay {
 
     /// 开始新的框选（返回初始 1px 选区）。
     fn begin_select(&mut self, x: i32, y: i32) -> SelRect {
+        self.selection_corner = 0.0;
         let sel = SelRect { x, y, w: 1, h: 1 };
         self.phase = Phase::Selecting;
         self.drag = Some(Drag {

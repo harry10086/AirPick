@@ -1,4 +1,4 @@
-﻿# 打包发布（M5）：构建 release → 校验图标/体积 → 输出 dist\airsnip-v{版本}-win-x64.zip
+# 打包发布（M5）：构建 release → 校验图标/体积 → 输出 dist\airsnip-v{版本}-win-x64.zip
 # 用法：pwsh -File scripts/package.ps1                    # 完整构建 + 打包
 #       pwsh -File scripts/package.ps1 -SkipBuild        # 复用已有 release 产物
 #       pwsh -File scripts/package.ps1 -Suffix 20261113  # 加后缀区分测试包（不影响版本号）

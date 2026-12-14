@@ -26,20 +26,10 @@ pub(super) fn restore_glow(display: &mut Pixmap, original: &Pixmap, part: SelRec
     crate::render::mask::blend_compact(display, &buf, region, rect, r);
 }
 
-/// 画选区边框。
-pub(super) fn draw_rect(pixmap: &mut Pixmap, sel: SelRect, ui: Ui) {
+/// 画选区边框（支持圆角预览：`corner >= 0.5` 时沿圆角描边）。
+pub(super) fn draw_rect(pixmap: &mut Pixmap, sel: SelRect, corner: f32, ui: Ui) {
     let line = ui.f(2.0);
-    let Some(rect) = Rect::from_xywh(
-        sel.x as f32 + 0.5,
-        sel.y as f32 + 0.5,
-        (sel.w as f32 - 1.0).max(1.0),
-        (sel.h as f32 - 1.0).max(1.0),
-    ) else {
-        return;
-    };
-    let mut pb = PathBuilder::new();
-    pb.push_rect(rect);
-    let Some(path) = pb.finish() else {
+    let Some(path) = super::super::shape::rounded_path(sel, corner) else {
         return;
     };
     let mut paint = Paint::default();
@@ -50,16 +40,14 @@ pub(super) fn draw_rect(pixmap: &mut Pixmap, sel: SelRect, ui: Ui) {
     };
     pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
     // 外圈白色辅助线
-    let mut pb = PathBuilder::new();
-    if let Some(inner) = Rect::from_xywh(
-        sel.x as f32 + line * 0.75,
-        sel.y as f32 + line * 0.75,
-        (sel.w as f32 - line * 1.5).max(1.0),
-        (sel.h as f32 - line * 1.5).max(1.0),
-    ) {
-        pb.push_rect(inner);
-    }
-    if let Some(p) = pb.finish() {
+    let inset = (line * 0.75).round() as i32;
+    let inner = SelRect {
+        x: sel.x + inset,
+        y: sel.y + inset,
+        w: (sel.w - inset * 2).max(1),
+        h: (sel.h - inset * 2).max(1),
+    };
+    if let Some(p) = super::super::shape::rounded_path(inner, (corner - inset as f32).max(0.0)) {
         let mut white = Paint::default();
         white.set_color_rgba8(255, 255, 255, 160);
         let thin = Stroke {

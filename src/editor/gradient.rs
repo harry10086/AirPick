@@ -67,12 +67,16 @@ impl Gradient {
         // 相邻两套方向交替（正序 / 反序）：每套都是完整光谱，若只旋转起点，
         // 视觉上“都是一样的彩框”（用户反馈「固定了」）；反向一刷差异立刻可见。
         let dir = if n.is_multiple_of(2) { 1.0 } else { -1.0 };
-        // 无彩色（白 / 灰 / 黑）：色相没意义，沿 L 做梯度（随套数轻微起伏以免每套一样）
+        // 无彩色（白 / 灰 / 黑）：色相没意义，生成高对比黑→灰→白渐变（双击交替正反序）
         if lch.c < ACHROMATIC {
-            let wob = ((n as f32) * 1.3).sin() * 0.05;
+            let (l0, l1) = if (lch.l < 0.5) ^ (n % 2 == 1) {
+                (0.14f32, 0.94f32)
+            } else {
+                (0.94f32, 0.14f32)
+            };
             for (i, s) in stops.iter_mut().enumerate() {
                 let t = i as f32 / (STOPS - 1) as f32;
-                *s = to(lch.l - 0.20 * t + wob * (1.0 - t), lch.c, lch.h);
+                *s = to(l0 + (l1 - l0) * t, 0.0, 0.0);
             }
             return Self { stops };
         }
@@ -242,11 +246,17 @@ mod tests {
         }
     }
 
-    /// 无彩色（白 / 灰）沿 L 出梯度，不会几个色标全同色。
+    /// 无彩色（白 / 灰 / 黑）沿 L 出高对比黑→灰→白梯度，不会几个色标全黑或全同色。
     #[test]
     fn achromatic_gets_lightness_stops() {
-        let g = Gradient::seed([255, 255, 255, 255]);
-        assert_ne!(g.stops[0], g.stops[STOPS - 1]);
+        for base in [[255, 255, 255, 255], [32, 32, 32, 255]] {
+            let g = Gradient::seed(base);
+            assert!(
+                dist(g.stops[0], g.stops[STOPS - 1]) >= 400,
+                "无彩色 {base:?} 应产生明显的黑灰白渐变：{:?}",
+                g.stops
+            );
+        }
     }
 
     /// 采样：端点保持，段数正确，且中点与 sRGB 直线插值不同（证明走了 OKLab）。

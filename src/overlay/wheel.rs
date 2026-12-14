@@ -15,12 +15,26 @@ fn selected_water(selected: Option<usize>, is_water: impl Fn(usize) -> bool) -> 
 }
 
 impl super::Overlay {
-    /// 鼠标滚轮（EDT-7/EDT-4）：悬停在线条/矩形边框 / 模糊区域 / 文本上时，
-    /// 滚轮连续调整线宽、模糊半径或字号（Ctrl 3 倍步进）；无悬停对象时调整当前工具默认值。
-    /// `sx`/`sy` 为屏幕坐标，需减虚拟屏幕原点转覆盖层坐标。
-    pub(super) fn on_mouse_wheel(&mut self, sx: i32, sy: i32, delta: i16, ctrl: bool) {
+    /// 鼠标滚轮（EDT-7/EDT-4）：
+    /// - `Alt + 滚轮`：微调选区圆角半径（0 = 直角，向上增大圆角）；
+    /// - 悬停在线条/矩形边框 / 模糊区域 / 文本上时，连续调整线宽、模糊半径或字号（Ctrl 3 倍步进）；
+    /// - 无悬停对象时调整当前工具默认值。
+    pub(super) fn on_mouse_wheel(&mut self, sx: i32, sy: i32, delta: i16, ctrl: bool, alt: bool) {
         let (x, y) = (sx - self.capture.origin_x, sy - self.capture.origin_y);
         let step = if ctrl { 3.0 } else { 1.0 } * if delta > 0 { 1.0 } else { -1.0 };
+        // Alt + 滚轮：手动微调选区圆角半径（0 = 直角，支持随时开关或精调）
+        if alt
+            && !self.locked_selection
+            && let Some(sel) = self.selection
+        {
+            let max_r = (sel.w.min(sel.h) as f32 * 0.5).min(120.0);
+            let next = (self.selection_corner + step * 2.0).clamp(0.0, max_r);
+            if (next - self.selection_corner).abs() >= 0.1 {
+                self.selection_corner = next;
+                self.repaint(expand_rect(sel, self.dirty_pad()));
+            }
+            return;
+        }
         // 文本输入中：滚轮调整输入字号（EDT-4）
         if self.text_edit.is_some() {
             // EDT-23：水印输入态的字号 = 「框高 × 0.8 × 系数」，只改 `edit.font_size` 提交时会被丢掉

@@ -84,10 +84,32 @@ impl super::super::Overlay {
         true
     }
 
+    /// `Tab` 一键在「当前子控件 ↔ 整个顶层窗口」之间切换（无需去找窗口极窄边框）。
+    pub(in crate::overlay) fn toggle_snap_window(&mut self) -> bool {
+        if self.snap.hwnd() == 0 || self.locked_selection || self.selection.is_some() || self.snap.pending.is_some() {
+            return false;
+        }
+        let target = if self.snap.is_finer_than_window() {
+            self.snap.window()
+        } else {
+            self.snap.climb(false)
+        };
+        let Some(target) = target else {
+            return false;
+        };
+        if self.snap.candidate == Some(target) {
+            return false;
+        }
+        self.snap_to(target, true);
+        true
+    }
+
     /// 候选改成 `target`：任一边至少移动 6px 就做 90ms 过渡，否则直接跳。
     /// 过渡期间 `display` 里画的是插值矩形，每帧只重绘新旧两帧之间的带状区域。
     pub(super) fn snap_to(&mut self, target: SelRect, present: bool) {
         let prev = self.snap.candidate;
+        let is_win = self.snap.window() == Some(target);
+        self.snap.corner = super::detect_candidate_corner(&self.original, self.snap.hwnd(), target, is_win);
         // 换窗口（或窗口移动了）：旧窗口从半亮改回暗、新窗口从暗改成半亮，两块都得整块重绘。
         // 只在窗口真的变了时才带上它们——否则每次控件级回包 / 动画帧都得重绘整个窗口。
         let prev_window = self.snap.take_prev_window();
