@@ -18,10 +18,14 @@ pub const UNBOUND: u32 = 0;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HotkeyConfig {
-    /// 截图热键虚拟键码（默认 F1 = 0x70）
+    /// 快捷截图热键虚拟键码（默认 F1 = 0x70）
     pub screenshot_key: u32,
-    /// 截图热键修饰键位标志（MOD_ALT | MOD_CONTROL | MOD_SHIFT | MOD_WIN）
+    /// 快捷截图热键修饰键位标志（MOD_ALT | MOD_CONTROL | MOD_SHIFT | MOD_WIN）
     pub screenshot_modifiers: u32,
+    /// 编辑器截图热键虚拟键码（默认 F2 = 0x71，框选松手直接进入图形编辑器）
+    pub studio_shot_key: u32,
+    /// 编辑器截图热键修饰键位标志
+    pub studio_shot_modifiers: u32,
     /// 贴图热键虚拟键码（默认 F3 = 0x72）
     pub pin_key: u32,
     /// 贴图热键修饰键位标志
@@ -72,6 +76,8 @@ impl Default for HotkeyConfig {
         Self {
             screenshot_key: 0x70,
             screenshot_modifiers: 0,
+            studio_shot_key: 0x71, // F2
+            studio_shot_modifiers: 0,
             pin_key: 0x72,
             pin_modifiers: 0,
             recapture_key: 0x70,         // Shift+F1

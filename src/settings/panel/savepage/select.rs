@@ -29,11 +29,6 @@ pub(super) fn select_options(id: RowId) -> Vec<&'static str> {
             K::GeneralDoubleClickPin.text(),
             K::GeneralDoubleClickStudio.text(),
         ],
-        RowId::AutoOpenStudio => vec![
-            K::GeneralAutoStudioOff.text(),
-            K::GeneralAutoStudioOpen.text(),
-            K::GeneralAutoStudioMin.text(),
-        ],
         RowId::ThemeSelect => vec![K::ThemeFollowSystem.text(), K::ThemeLight.text(), K::ThemeDark.text()],
         RowId::UiScaleSelect => vec![K::ScaleAutoValue.text(), "100%", "125%", "150%", "175%", "200%"],
         _ => Vec::new(),
@@ -72,15 +67,6 @@ pub(super) fn select_index(panel: &Panel, id: RowId) -> usize {
             DoubleClickAction::Pin => 1,
             DoubleClickAction::Studio => 2,
         },
-        RowId::AutoOpenStudio => {
-            if !panel.config.auto_open_studio {
-                0
-            } else if panel.config.auto_open_studio_minimized {
-                2
-            } else {
-                1
-            }
-        }
         RowId::ThemeSelect => match panel.config.theme {
             ThemeSetting::Follow => 0,
             ThemeSetting::Light => 1,
@@ -134,10 +120,6 @@ pub(super) fn apply_option(panel: &mut Panel, id: RowId, index: usize) {
                 2 => DoubleClickAction::Studio,
                 _ => DoubleClickAction::Copy,
             };
-        }
-        RowId::AutoOpenStudio => {
-            panel.config.auto_open_studio = index != 0;
-            panel.config.auto_open_studio_minimized = index == 2;
         }
         RowId::ThemeSelect => {
             let t = match index {

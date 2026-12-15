@@ -48,11 +48,7 @@ impl Studio {
     }
 
     pub(super) fn request_capture(&mut self) {
-        self.post_app_cmd(crate::app::IDM_SHOT);
-    }
-
-    pub(super) fn request_quick_capture(&mut self) {
-        self.post_app_cmd(crate::app::IDM_QUICK_SHOT);
+        self.post_app_cmd(crate::app::IDM_STUDIO_SHOT);
     }
 
     fn post_app_cmd(&self, id: usize) {

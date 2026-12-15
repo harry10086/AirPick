@@ -74,7 +74,7 @@ mod tests {
         let cfg = crate::settings::Config::default();
         assert_eq!(
             conflict_for(&cfg, RowId::HotkeyPin, 0x70, 0),
-            Some("截图"),
+            Some("快捷截图"),
             "未清空时仍应报冲突"
         );
     }
@@ -116,7 +116,10 @@ mod tests {
             );
         }
         // 工具键绑到无修饰全局热键的键（F1）：也要拦
-        assert_eq!(conflict_for(&cfg, RowId::ToolRect, 0x70, MOD_CTRL_BIT), Some("截图"));
+        assert_eq!(
+            conflict_for(&cfg, RowId::ToolRect, 0x70, MOD_CTRL_BIT),
+            Some("快捷截图")
+        );
         // 反过来：目标带修饰键时按 (vk, mods) 比，裸键候选不算撞车
         assert_eq!(conflict_for(&cfg, RowId::HotkeySave, 0x31, 0), Some("矩形"));
     }
@@ -127,7 +130,7 @@ mod tests {
         let cfg = crate::settings::Config::default();
         assert_eq!(conflict_for(&cfg, RowId::HotkeyLongshot, 0x53, 0), None);
         assert_eq!(conflict_for(&cfg, RowId::HotkeyLongshot, 0x31, 0), Some("矩形"));
-        assert_eq!(conflict_for(&cfg, RowId::HotkeyLongshot, 0x70, 0), Some("截图"));
+        assert_eq!(conflict_for(&cfg, RowId::HotkeyLongshot, 0x70, 0), Some("快捷截图"));
         // 反向：工具键改为 S 时也应被长截图键拦下
         assert_eq!(conflict_for(&cfg, RowId::ToolRect, 0x53, 0), Some("长截图"));
     }
@@ -141,7 +144,7 @@ mod tests {
         // 与截图键同键同修饰、或与贴图键同键同修饰都应拦下
         assert_eq!(
             conflict_for(&cfg, RowId::HotkeyRecapture, cfg.hotkey.screenshot_key, 0),
-            Some("截图")
+            Some("快捷截图")
         );
         assert_eq!(conflict_for(&cfg, RowId::HotkeyPin, vk, mods), Some("再次截图"));
     }

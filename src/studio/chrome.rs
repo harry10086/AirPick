@@ -108,7 +108,6 @@ fn render_items(dst: &mut Pixmap, lay: &Layout, studio: &Studio, p: &Palette, s:
         match cmd {
             Cmd::ToggleImageBar => draw_image_icon(dst, r, if active { p.accent } else { p.icon }, s),
             Cmd::ToggleEffectsBar => draw_effects_icon(dst, r, if active { p.accent } else { p.icon }, s),
-            Cmd::QuickCapture => draw_quick_shot_icon(dst, r, p.icon, s),
             Cmd::Ocr => draw_ocr_icon(dst, r, p.icon, s),
             Cmd::MenuFont => {
                 rounded_rect(dst, r, 4.0 * s, [0, 0, 0, 0], Some(p.border));
@@ -644,52 +643,6 @@ fn draw_effects_icon(dst: &mut Pixmap, r: SelRect, col: [u8; 4], s: f32) {
     };
     star(cx - 1.5 * s, cy + 1.0 * s, 6.5 * s);
     star(cx + 5.2 * s, cy - 4.8 * s, 3.2 * s);
-}
-
-/// 快捷截图编辑图标：虚线框选 + 右下角小闪电，与快捷编辑中的「编辑器」入口形成对称。
-fn draw_quick_shot_icon(dst: &mut Pixmap, r: SelRect, color: [u8; 4], s: f32) {
-    let mut paint = Paint::default();
-    paint.set_color_rgba8(color[0], color[1], color[2], color[3]);
-    paint.anti_alias = true;
-    let cx = r.x as f32 + r.w as f32 * 0.5;
-    let cy = r.y as f32 + r.h as f32 * 0.5;
-    let half = 6.5 * s;
-    let (x0, y0, x1, y1) = (cx - half, cy - half, cx + half, cy + half);
-    let corner = 3.2 * s;
-    let mut pb = PathBuilder::new();
-    // 四角取景框
-    pb.move_to(x0, y0 + corner);
-    pb.line_to(x0, y0);
-    pb.line_to(x0 + corner, y0);
-    pb.move_to(x1 - corner, y0);
-    pb.line_to(x1, y0);
-    pb.line_to(x1, y0 + corner);
-    pb.move_to(x0, y1 - corner);
-    pb.line_to(x0, y1);
-    pb.line_to(x0 + corner, y1);
-    pb.move_to(x1 - corner, y1);
-    pb.line_to(x1, y1);
-    pb.line_to(x1, y1 - corner);
-    if let Some(path) = pb.finish() {
-        let st = Stroke {
-            width: (1.5 * s).max(1.2),
-            line_cap: tiny_skia::LineCap::Round,
-            ..Default::default()
-        };
-        dst.stroke_path(&path, &paint, &st, Transform::identity(), None);
-    }
-    // 中心小闪电（代表「快捷」编辑）
-    let mut bolt = PathBuilder::new();
-    bolt.move_to(cx + 0.8 * s, cy - 3.6 * s);
-    bolt.line_to(cx - 2.4 * s, cy + 0.4 * s);
-    bolt.line_to(cx + 0.1 * s, cy + 0.4 * s);
-    bolt.line_to(cx - 0.8 * s, cy + 3.6 * s);
-    bolt.line_to(cx + 2.4 * s, cy - 0.4 * s);
-    bolt.line_to(cx - 0.1 * s, cy - 0.4 * s);
-    bolt.close();
-    if let Some(path) = bolt.finish() {
-        dst.fill_path(&path, &paint, tiny_skia::FillRule::Winding, Transform::identity(), None);
-    }
 }
 
 fn draw_line_sample(dst: &mut Pixmap, r: SelRect, style: LineStyle, color: [u8; 4], s: f32, compact: bool) {

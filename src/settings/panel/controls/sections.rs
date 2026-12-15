@@ -60,10 +60,10 @@ pub(super) fn section_rows(
                 &mut y,
                 items,
             );
-            // 截屏后进入图形编辑器（关闭 / 打开编辑器 / 打开并最小化）
+            // 编辑器截图后自动最小化到任务栏（仅影响编辑器截图热键）
             push(
                 RowId::AutoOpenStudio,
-                RowKind::Select,
+                RowKind::Toggle,
                 K::GeneralAutoOpenStudio.text(),
                 &mut y,
                 items,

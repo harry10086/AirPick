@@ -7,7 +7,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{MB_ICONINFORMATION, MB_ICONWARNING, MB_OK};
 
-use super::{App, ID_HOTKEY_PIN, ID_HOTKEY_SHOT, ID_HOTKEY_WHITEBOARD, message_box, mouse};
+use super::{App, ID_HOTKEY_PIN, ID_HOTKEY_SHOT, ID_HOTKEY_STUDIO_SHOT, ID_HOTKEY_WHITEBOARD, message_box, mouse};
 
 const ERROR_HOTKEY_ALREADY_REGISTERED: u32 = 1409;
 
@@ -17,6 +17,7 @@ impl App {
     pub fn register_hotkeys(&self) {
         unsafe {
             let _ = UnregisterHotKey(Some(self.hwnd), ID_HOTKEY_SHOT);
+            let _ = UnregisterHotKey(Some(self.hwnd), ID_HOTKEY_STUDIO_SHOT);
             let _ = UnregisterHotKey(Some(self.hwnd), ID_HOTKEY_PIN);
             let _ = UnregisterHotKey(Some(self.hwnd), ID_HOTKEY_WHITEBOARD);
         }
@@ -27,6 +28,12 @@ impl App {
             hk.screenshot_key,
             hk.screenshot_modifiers,
             A::HotkeyNameCapture.text(),
+        );
+        self.register_one(
+            ID_HOTKEY_STUDIO_SHOT,
+            hk.studio_shot_key,
+            hk.studio_shot_modifiers,
+            A::TrayStudioCapture.text(),
         );
         self.register_one(ID_HOTKEY_PIN, hk.pin_key, hk.pin_modifiers, A::HotkeyNamePin.text());
         self.register_one(
@@ -89,7 +96,8 @@ impl App {
     /// 全局热键分发（SYS-2）。
     pub fn handle_hotkey(&self, id: i32) {
         match id {
-            ID_HOTKEY_SHOT => self.start_capture(),
+            ID_HOTKEY_SHOT => self.start_quick_capture(),
+            ID_HOTKEY_STUDIO_SHOT => self.start_studio_capture(),
             // PIN-2：非截图状态按 F3 → 剪贴板图片贴到屏幕（截图期间该热键已被撤销）
             ID_HOTKEY_PIN => {
                 crate::pin::from_clipboard(self.hinstance, self.config.pin_position, self.config.pin_border)

@@ -53,7 +53,6 @@ pub(super) fn draw(pixmap: &mut Pixmap, panel: &Panel, row: &Row) {
         | RowId::Lang
         | RowId::PinPosCenter
         | RowId::DoubleClick
-        | RowId::AutoOpenStudio
         | RowId::ThemeSelect
         | RowId::UiScaleSelect => {
             let open = panel.open_select == Some(row.id);
@@ -122,7 +121,6 @@ pub(super) fn on_click(panel: &mut Panel, id: RowId) -> bool {
         | RowId::Lang
         | RowId::PinPosCenter
         | RowId::DoubleClick
-        | RowId::AutoOpenStudio
         | RowId::ThemeSelect
         | RowId::UiScaleSelect => {
             panel.open_select = if panel.open_select == Some(id) { None } else { Some(id) };

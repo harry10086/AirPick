@@ -46,7 +46,6 @@ pub enum Cmd {
     OpenFile,
     PasteTab,
     NewCapture,
-    QuickCapture,
     Save,
     SaveAs,
     Copy,
@@ -286,7 +285,7 @@ impl Layout {
         }
 
         let mut rx1 = w - pad;
-        for cmd in [Cmd::QuickCapture, Cmd::Pin, Cmd::Save, Cmd::Copy] {
+        for cmd in [Cmd::Pin, Cmd::Save, Cmd::Copy] {
             rx1 -= btn;
             items.push((
                 SelRect {

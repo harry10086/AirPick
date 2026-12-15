@@ -196,7 +196,8 @@ mod tests {
             .collect();
         let want: Vec<(&str, String)> = vec![
             // 顺序 = 元数据表顺序 = 各子页签内的界面顺序（ADR 0041）
-            ("截图", "F1".into()),
+            ("快捷截图", "F1".into()),
+            ("编辑器截图", "F2".into()),
             ("屏幕白板", "F4".into()),
             ("再次截图", "Shift+F1".into()),
             ("全屏", "F".into()),

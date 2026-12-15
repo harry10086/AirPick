@@ -108,8 +108,10 @@ pub enum RowId {
     ConfirmCancel,
     /// 界面语言（I18N-1，issue #151 / ADR 0047）：通用页一行真下拉。
     Lang,
-    /// 截图热键。
+    /// 快捷截图热键（默认 F1）。
     HotkeyShot,
+    /// 编辑器截图热键（默认 F2，框选后直接进入图形编辑器）。
+    HotkeyStudioShot,
     /// 屏幕白板全局热键（默认 F4）。
     HotkeyWhiteboard,
     /// 贴图热键。

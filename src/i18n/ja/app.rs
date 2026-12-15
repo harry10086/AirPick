@@ -5,7 +5,8 @@ pub(in crate::i18n) fn app(k: crate::i18n::AppKey) -> &'static str {
     use crate::i18n::AppKey::*;
     match k {
         TrayTooltip => "AirPick",
-        TrayCapture => "スクリーンショット",
+        TrayCapture => "クイック撮影",
+        TrayStudioCapture => "エディタ撮影",
         TrayStudio => "画像エディタ",
         TrayWhiteboard => "ホワイトボード",
         TrayPinFromClipboard => "クリップボードからピン留め",

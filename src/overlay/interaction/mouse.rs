@@ -228,13 +228,16 @@ impl super::super::Overlay {
             // 窗口吸附单击是用户自己确定的选区：计入「上次区域」（ADR 0040）并继承自动识别的圆角半径
             self.selection_corner = p.corner;
             self.remember_selection(p.rect);
+            if self.auto_open_studio && !self.locked_selection {
+                self.selection = Some(p.rect);
+                self.on_studio();
+                return;
+            }
             self.set_selection(Some(p.rect));
             // 但**窗口**那一块（半亮区）没有装饰、也不在选区脏区里（ADR 0039 三档亮度）：
             // 选区内已回贴原图，选区外要回到暗图，否则标题栏 / 状态栏会一直是半亮。
             self.repaint_snap(None, None, [window, None], true);
-            if self.auto_open_studio && !self.locked_selection {
-                self.on_studio();
-            } else if !self.locked_selection {
+            if !self.locked_selection {
                 self.auto_copy_selection();
             }
             return;
@@ -272,13 +275,14 @@ impl super::super::Overlay {
                 other
             }
         };
+        if was_selecting && new.is_some() && self.auto_open_studio && !self.locked_selection {
+            self.selection = new;
+            self.on_studio();
+            return;
+        }
         self.set_selection(new);
         if was_selecting && new.is_some() && !self.locked_selection {
-            if self.auto_open_studio {
-                self.on_studio();
-            } else {
-                self.auto_copy_selection();
-            }
+            self.auto_copy_selection();
         }
     }
 

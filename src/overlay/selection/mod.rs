@@ -53,7 +53,13 @@ impl super::Overlay {
         self.color_panel = None;
         self.line_menu = None;
         self.badge_menu = None;
-        self.bar = new.and_then(|s| toolbar::layout_ex(s, vw, vh, &self.toolbar_shown(), self.ui));
+        let suppress_bar =
+            self.auto_open_studio && !self.locked_selection && self.phase == super::interaction::Phase::Selecting;
+        self.bar = if suppress_bar {
+            None
+        } else {
+            new.and_then(|s| toolbar::layout_ex(s, vw, vh, &self.toolbar_shown(), self.ui))
+        };
         let new_chrome = self.chrome_rect();
 
         let mut dirty: Option<SelRect> = None;

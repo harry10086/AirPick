@@ -60,7 +60,6 @@ fn cmd_tip(cmd: Cmd) -> Option<&'static str> {
         Cmd::OpenFile => K::TipOpenFile.text(),
         Cmd::PasteTab => K::TipPasteTab.text(),
         Cmd::NewCapture => K::TipNewCapture.text(),
-        Cmd::QuickCapture => "切换到快捷编辑模式并截图（后续截图也将保持快捷编辑模式）",
         Cmd::Save => K::TipSave.text(),
         Cmd::SaveAs => K::TipSaveAs.text(),
         Cmd::Copy => K::TipCopy.text(),

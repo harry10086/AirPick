@@ -57,6 +57,7 @@ pub const ID_TRAY: u32 = 1;
 pub const ID_HOTKEY_SHOT: i32 = 101;
 pub const ID_HOTKEY_PIN: i32 = 102;
 pub const ID_HOTKEY_WHITEBOARD: i32 = 103;
+pub const ID_HOTKEY_STUDIO_SHOT: i32 = 104;
 
 /// 托盘菜单项 id（供 `tray` 子模块使用）。
 pub const IDM_SHOT: usize = 40001;
@@ -65,7 +66,7 @@ pub const IDM_SETTINGS: usize = 40003;
 pub const IDM_EXIT: usize = 40004;
 pub const IDM_STUDIO: usize = 40005;
 pub const IDM_WHITEBOARD: usize = 40006;
-pub const IDM_QUICK_SHOT: usize = 40007;
+pub const IDM_STUDIO_SHOT: usize = 40007;
 
 /// 启动后延迟检查更新的定时器 id（SYS-7）：一次性触发后立即 KillTimer，不常驻轮询。
 pub const TIMER_UPDATE_CHECK: usize = 0x7B01;

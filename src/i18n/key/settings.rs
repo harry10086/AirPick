@@ -94,6 +94,7 @@ keys!(
         KeyTabOutput,
         KeyTabTools,
         KeyShot,
+        KeyStudioShot,
         KeyWhiteboard,
         KeyRecapture,
         KeyFullscreen,

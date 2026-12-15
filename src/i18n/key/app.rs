@@ -9,6 +9,7 @@ keys!(
         /// 托盘 tooltip。
         TrayTooltip,
         TrayCapture,
+        TrayStudioCapture,
         TrayStudio,
         TrayWhiteboard,
         TrayPinFromClipboard,

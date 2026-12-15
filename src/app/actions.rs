@@ -13,17 +13,19 @@ use crate::settings::Config;
 use super::{App, ID_HOTKEY_PIN, OVERLAY_RUNNING, WM_OVERLAY_DONE, message_box};
 
 impl App {
+    /// 快捷截图（默认 F1）：框选后停留在快捷编辑覆盖层，不自动跳进编辑器。
     pub fn start_capture(&self) {
-        self.start_capture_with(self.config.auto_open_studio);
+        self.start_quick_capture();
     }
 
-    /// 切换到「快捷编辑」模式并截图（同步关闭默认自动进编辑器并落盘，后续截图均保持快捷编辑模式）。
-    pub fn start_quick_capture(&mut self) {
-        if self.config.auto_open_studio {
-            self.config.auto_open_studio = false;
-            let _ = self.config.save();
-        }
+    /// 快捷截图（默认 F1）：框选后停留在快捷编辑覆盖层。
+    pub fn start_quick_capture(&self) {
         self.start_capture_with(false);
+    }
+
+    /// 编辑器截图（默认 F2）：框选松手直接进入图形编辑器（不闪现快捷工具条）。
+    pub fn start_studio_capture(&self) {
+        self.start_capture_with(true);
     }
 
     fn start_capture_with(&self, auto_open_studio: bool) {
@@ -93,7 +95,7 @@ impl App {
         // 长截图完成后也要弹同一个对话框（「另存为」入口）
         let longshot_save = opts.save.clone();
         let studio_opts = self.studio_opts();
-        let studio_min = self.config.auto_open_studio && self.config.auto_open_studio_minimized;
+        let studio_min = auto_open_studio && self.config.auto_open_studio_minimized;
         let include_cursor = self.config.capture_cursor;
         let ui_scale = opts.ui_scale;
         let palette = opts.palette;

@@ -133,6 +133,13 @@ impl super::super::Overlay {
         let Some(sel) = self.selection else {
             return;
         };
+        // 立刻隐藏覆盖层窗口，避免裁剪与关闭窗口期间在屏幕上闪现快捷工具条或暗遮罩
+        unsafe {
+            let _ = windows::Win32::UI::WindowsAndMessaging::ShowWindow(
+                self.hwnd,
+                windows::Win32::UI::WindowsAndMessaging::SW_HIDE,
+            );
+        }
         if self.auto_copy
             && let Some(baked) = self.baked_selection(sel)
         {

@@ -201,6 +201,11 @@ impl Panel {
                     self.config_dirty = true;
                 }
             }
+            RowId::AutoOpenStudio => {
+                self.end_capture();
+                self.config.auto_open_studio_minimized = !self.config.auto_open_studio_minimized;
+                self.config_dirty = true;
+            }
             RowId::AutoCopy => {
                 self.end_capture();
                 self.config.auto_copy_on_capture = !self.config.auto_copy_on_capture;

@@ -22,8 +22,8 @@ pub(super) fn draw_toggle(pixmap: &mut Pixmap, panel: &Panel, row: &Row) {
         RowId::Autostart => panel.autostart_state.shows_enabled(),
         RowId::ConfirmCancel => panel.config.confirm_cancel,
         RowId::AutoCheckUpdate => panel.config.auto_check_update,
-        // 框选完成后自动进入图形编辑器（STUDIO-4）
-        RowId::AutoOpenStudio => panel.config.auto_open_studio,
+        // 编辑器截图后自动最小化到任务栏
+        RowId::AutoOpenStudio => panel.config.auto_open_studio_minimized,
         RowId::AutoCopy => panel.config.auto_copy_on_capture,
         RowId::CaptureCursor => panel.config.capture_cursor,
         // 窗口吸附（CAP-6 / ADR 0037）：开 = 悬停预览窗口矩形，关 = 只有自由框选

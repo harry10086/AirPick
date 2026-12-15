@@ -24,7 +24,6 @@ impl Studio {
             Cmd::OpenFile => self.open_file_dialog(),
             Cmd::PasteTab => self.paste_as_new_tab(),
             Cmd::NewCapture => self.request_capture(),
-            Cmd::QuickCapture => self.request_quick_capture(),
             Cmd::Save => self.save_active(false),
             Cmd::SaveAs => self.save_active(true),
             Cmd::Copy => self.copy_active(),

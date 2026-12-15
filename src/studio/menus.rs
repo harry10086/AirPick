@@ -68,11 +68,6 @@ impl Studio {
                 separator_before: false,
             },
             Item {
-                id: 8,
-                text: "快捷截图编辑",
-                separator_before: false,
-            },
-            Item {
                 id: 5,
                 text: K::TipSave.text(),
                 separator_before: true,
@@ -107,7 +102,6 @@ impl Studio {
                 2 => Cmd::OpenFile,
                 3 => Cmd::PasteTab,
                 4 => Cmd::NewCapture,
-                8 => Cmd::QuickCapture,
                 5 => Cmd::Save,
                 6 => Cmd::SaveAs,
                 _ => return,
