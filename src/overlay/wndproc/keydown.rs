@@ -7,6 +7,7 @@
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Input::Ime::ImmGetVirtualKey;
+use windows::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT;
 use windows::Win32::UI::WindowsAndMessaging::DefWindowProcW;
 
 use super::super::Overlay;
@@ -42,6 +43,11 @@ pub(super) fn on_keydown(overlay: &mut Overlay, hwnd: HWND, wparam: WPARAM) -> L
     // 除 Esc 外的按键都解除取消待命（Esc 本身走下面的取消分支）
     if vk != 0x1B {
         overlay.clear_cancel_arm();
+    }
+    // 取色态（issue #255 / ADR 0055）：`C` 复制色值并退出
+    if vk == 0x43 && !ctrl_down() && overlay.picker_shown() {
+        overlay.copy_picker_color();
+        return LRESULT(0);
     }
     // 保存 / 快速保存（OUT-2 / ADR 0041）：带修饰键的组合键，**先于**无修饰键的覆盖层键判定
     // （否则 `Shift+S` 之类会被长截图键抢走）。提示可见期间只接受「收尾」。
@@ -95,6 +101,10 @@ pub(super) fn on_keydown(overlay: &mut Overlay, hwnd: HWND, wparam: WPARAM) -> L
         _ => {
             // 方向键微调（EDT-7 / CAP-2）：1px，Shift 5px；优先于工具切换键
             if let Some((dx, dy)) = crate::app::hotkey::arrow_step(vk, shift_down()) {
+                if overlay.picker_nudges() {
+                    overlay.nudge_picker(dx.signum(), dy.signum());
+                    return LRESULT(0);
+                }
                 overlay.nudge(dx, dy);
                 return LRESULT(0);
             }
@@ -106,6 +116,13 @@ pub(super) fn on_keydown(overlay: &mut Overlay, hwnd: HWND, wparam: WPARAM) -> L
         }
     }
     LRESULT(0)
+}
+
+/// `WM_KEYUP`：Shift 松开 = 切取色格式（issue #255 / ADR 0055）。
+pub(super) fn on_keyup(overlay: &mut Overlay, vk: u32) {
+    if vk == VK_SHIFT.0 as u32 && overlay.picker_shown() {
+        overlay.cycle_picker_format();
+    }
 }
 
 /// `WM_SYSKEYDOWN`：`F10` 是系统菜单键、`Alt+键` 也走这里。

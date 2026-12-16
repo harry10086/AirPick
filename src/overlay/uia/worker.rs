@@ -6,29 +6,27 @@
 //!
 //! 为什么必须是独立线程：实测目标进程无响应时 `ElementFromPointBuildCache` **会阻塞 10 秒**
 //! （`docs/uia-probe.md` 第四轮），同步调用覆盖层的 UI 线程等于让鼠标键盘死 10 秒。
+//!
+//! 树遍历算法在 `drill`（单层展开 / 候选挑选）与 `cache`（会话内窗口级懒缓存），
+//! 这里只管线程、请求通道与 COM 初始化。
 
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
 use windows::Win32::UI::Accessibility::{
-    AutomationElementMode_Full, CUIAutomation, IUIAutomation, IUIAutomationCacheRequest, IUIAutomationElement,
-    IUIAutomationTreeWalker, UIA_BoundingRectanglePropertyId, UIA_ClassNamePropertyId, UIA_ControlTypePropertyId,
-    UIA_NamePropertyId, UIA_ProcessIdPropertyId,
+    AutomationElementMode_Full, CUIAutomation8, IUIAutomation, IUIAutomation2, IUIAutomationCacheRequest, TreeScope,
+    TreeScope_Children, TreeScope_Element, UIA_BoundingRectanglePropertyId, UIA_ClassNamePropertyId,
+    UIA_ControlTypePropertyId, UIA_IsOffscreenPropertyId, UIA_NamePropertyId, UIA_ProcessIdPropertyId,
 };
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
 use super::super::wndproc::WM_SNAP_RESULT;
+use super::cache::{self, SessionCache};
 use super::debug;
-use super::geom;
-pub(super) use super::geom::Rect4;
-
-/// 向下最多钻几层（实测 Chromium 页面约 6 层，留点余量）。
-const MAX_DEPTH: usize = 12;
-/// 一次查询最多访问多少个元素（树可能很大，比如 Chromium 上千节点，必须能随时停）。
-const NODE_BUDGET: usize = 400;
+use super::geom::Rect4;
 
 /// 一次查询请求。
 pub(super) struct Request {
@@ -52,7 +50,14 @@ pub(super) struct Reply {
     pub(super) elapsed_ms: u64,
     /// 查询失败的原因（超时 / 拒绝访问 / 无效指针…）。
     pub(super) error: Option<String>,
+    /// 失败是否为超时（用于熔断：短超时下耗时不到 `SLOW_MS`，但同样不该反复问）。
+    pub(super) timed_out: bool,
 }
+
+/// UIA 连接 / 事务超时（毫秒）：目标无响应时不再卡默认 10 秒。
+/// 下限不能低于 150ms（Chromium 首次建无障碍树早期实测 50–75ms；issue #286 实测 159–219ms，
+/// 按层批量预取后降到 ~37ms），200ms 留余量又不至于卡住交互。
+const UIA_TIMEOUT_MS: u32 = 200;
 
 /// 请求通道深度 1：覆盖层永远只留最新一条，worker 忙时旧请求直接丢。
 pub(super) struct Worker {
@@ -91,7 +96,7 @@ impl Worker {
 
 /// worker 主循环：COM 初始化一次，之后逐条处理请求直到通道关闭。
 fn run(rx: Receiver<Request>, overlay: HWND, replies: Arc<Mutex<Option<Reply>>>) {
-    let Some((uia, cache, walker)) = init_uia() else {
+    let Some((uia, cache, kids_cache)) = init_uia() else {
         return;
     };
     // 预热：拿一个必然失败的坐标做一次转移，让 provider 提前起来
@@ -105,15 +110,28 @@ fn run(rx: Receiver<Request>, overlay: HWND, replies: Arc<Mutex<Option<Reply>>>)
         )
     };
 
+    let mut session = SessionCache::default();
     while let Ok(req) = rx.recv() {
         let t0 = Instant::now();
-        let (levels, error) = query(&uia, &cache, &walker, &req);
+        let (levels, error, timed_out) = match cache::levels_at(
+            &uia,
+            &cache,
+            &kids_cache,
+            &mut session,
+            req.hwnd,
+            (req.x, req.y),
+            req.frame,
+        ) {
+            Ok(levels) => (levels, None, false),
+            Err(e) => (Vec::new(), Some(e.message), e.timed_out),
+        };
         let reply = Reply {
             seq: req.seq,
             hwnd: req.hwnd,
             levels,
             elapsed_ms: t0.elapsed().as_millis() as u64,
             error,
+            timed_out,
         };
         debug(&format!(
             "seq={} 点({},{}) → 层级 {} 耗时 {}ms 错误 {:?}",
@@ -136,19 +154,31 @@ fn run(rx: Receiver<Request>, overlay: HWND, replies: Arc<Mutex<Option<Reply>>>)
 }
 
 /// COM + UIA 一次初始化（worker 线程与集成测试共用）。
-fn init_uia() -> Option<(IUIAutomation, IUIAutomationCacheRequest, IUIAutomationTreeWalker)> {
+///
+/// 用 `CUIAutomation8`（`IUIAutomation2`）并设置 200ms 连接 / 事务超时：
+/// 旧 `CUIAutomation` 的默认超时是 10 秒，目标无响应时整个 worker 会被卡住
+/// （`docs/uia-probe.md` 第四轮）。
+fn init_uia() -> Option<(IUIAutomation, IUIAutomationCacheRequest, IUIAutomationCacheRequest)> {
     unsafe {
         // UIA 客户端用 MTA：不要求消息泵，且允许在 worker 线程里自由调用
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
     }
-    let uia: IUIAutomation = match unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER) } {
+    let uia: IUIAutomation2 = match unsafe { CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER) } {
         Ok(u) => u,
         // 初始化失败（极罕见）：退回「只有整窗」——不报错、不卡
         Err(e) => {
-            debug(&format!("CoCreateInstance 失败：{}", e.message()));
+            debug(&format!("CoCreateInstance(CUIAutomation8) 失败：{}", e.message()));
             return None;
         }
     };
+    // 设置失败（理论上 Win10+ 不会）仍继续用默认超时，功能不退化成「无控件级」
+    if let Err(e) = unsafe { uia.SetConnectionTimeout(UIA_TIMEOUT_MS) } {
+        debug(&format!("SetConnectionTimeout 失败：{}", e.message()));
+    }
+    if let Err(e) = unsafe { uia.SetTransactionTimeout(UIA_TIMEOUT_MS) } {
+        debug(&format!("SetTransactionTimeout 失败：{}", e.message()));
+    }
+    let uia: IUIAutomation = uia.into();
     let cache = match build_cache(&uia) {
         Some(c) => c,
         None => {
@@ -156,19 +186,41 @@ fn init_uia() -> Option<(IUIAutomation, IUIAutomationCacheRequest, IUIAutomation
             return None;
         }
     };
-    let walker = match unsafe { uia.ControlViewWalker() } {
-        Ok(w) => w,
-        Err(e) => {
-            debug(&format!("ControlViewWalker 失败：{}", e.message()));
+    let kids_cache = match build_kids_cache(&uia) {
+        Some(c) => c,
+        None => {
+            debug("CreateCacheRequest(kids) 失败");
             return None;
         }
     };
-    Some((uia, cache, walker))
+    Some((uia, cache, kids_cache))
 }
 
 /// 缓存请求：一次跨进程往返取回全部需要的属性。
 /// **必须是 `Full`**：`None` 模式下元素不保留 underlying element，树导航（上溯父级）会报「无效指针」。
 fn build_cache(uia: &IUIAutomation) -> Option<IUIAutomationCacheRequest> {
+    let filter = unsafe { uia.CreateTrueCondition() }.ok()?;
+    build_request(uia, filter)
+}
+
+/// 按层批量预取的缓存请求（issue #286）：`TreeScope_Element | TreeScope_Children` +
+/// `ControlViewCondition`，让一次 `BuildUpdatedCache` 就把当前节点的全部直接子元素拖回来，
+/// 取代逐兄弟 `GetNextSiblingElementBuildCache`（每个兄弟一次跨进程调用）。
+/// `ControlViewCondition` 与原先的 `ControlViewWalker` 是同一套筛选，否则会多出 RawView 节点。
+fn build_kids_cache(uia: &IUIAutomation) -> Option<IUIAutomationCacheRequest> {
+    let filter = unsafe { uia.ControlViewCondition() }.ok()?;
+    let c = build_request(uia, filter);
+    if let Some(c) = &c {
+        // `TreeScope` 没有实现 `BitOr`，只能手写位或
+        let _ = unsafe { c.SetTreeScope(TreeScope(TreeScope_Element.0 | TreeScope_Children.0)) };
+    }
+    c
+}
+
+fn build_request(
+    uia: &IUIAutomation,
+    filter: windows::Win32::UI::Accessibility::IUIAutomationCondition,
+) -> Option<IUIAutomationCacheRequest> {
     unsafe {
         let c = uia.CreateCacheRequest().ok()?;
         for prop in [
@@ -177,118 +229,26 @@ fn build_cache(uia: &IUIAutomation) -> Option<IUIAutomationCacheRequest> {
             UIA_NamePropertyId,
             UIA_ClassNamePropertyId,
             UIA_ProcessIdPropertyId,
+            UIA_IsOffscreenPropertyId,
         ] {
             let _ = c.AddProperty(prop);
         }
         let _ = c.SetAutomationElementMode(AutomationElementMode_Full);
-        let _ = c.SetTreeFilter(&uia.CreateTrueCondition().ok()?);
+        let _ = c.SetTreeFilter(&filter);
         Some(c)
-    }
-}
-
-/// 从**目标窗口自己的元素树**往下找「包含光标的那个子元素」，返回「由深到浅」的层级矩形。
-///
-/// 为什么不用 `ElementFromPoint`：它做的是**全局命中测试**，而截图覆盖层铺满屏幕且最上层，
-/// 于是一定先命中覆盖层自己（实测日志：`根进程 …(airsnip.overlay)`）——控件级永远不会生效。
-/// 从 `ElementFromHandle` 向下走则完全不依赖全局命中：覆盖层、全屏遮挡物都影响不到它。
-fn query(
-    uia: &IUIAutomation,
-    cache: &IUIAutomationCacheRequest,
-    walker: &IUIAutomationTreeWalker,
-    req: &Request,
-) -> (Vec<Rect4>, Option<String>) {
-    let hwnd = HWND(req.hwnd as *mut core::ffi::c_void);
-    let root = match unsafe { uia.ElementFromHandleBuildCache(hwnd, cache) } {
-        Ok(e) => e,
-        Err(e) => return (Vec::new(), Some(e.message())),
-    };
-    // 由浅到深走一遍，只进「包含光标、面积最小」的那个子元素
-    let mut path: Vec<Rect4> = Vec::new();
-    let mut cur = root;
-    let mut budget = NODE_BUDGET;
-    for _ in 0..MAX_DEPTH {
-        let Some((child, rect)) = child_at(walker, cache, &cur, (req.x, req.y), &mut budget) else {
-            break;
-        };
-        // 与窗口等大（或更大）的层没有信息量，到此为止
-        let Some(c) = geom::clip(rect, req.frame) else {
-            break;
-        };
-        if c.2 >= req.frame.2 && c.3 >= req.frame.3 {
-            break;
-        }
-        path.push(c);
-        cur = child;
-    }
-    // 一点子元素都没拿到（自绘界面 / UWP 宿主）：至少给一层「客户区」。
-    // 截窗口内容而不要标题栏与边框是高频需求，而这层不靠 UIA，两个 Win32 调用就能拿。
-    if path.is_empty()
-        && let Some(ca) = geom::client_area(req.hwnd, req.frame)
-    {
-        path.push(ca);
-    }
-    debug(&format!(
-        "点({},{}) 框 {:?} → 下钻 {} 层 {:?}",
-        req.x,
-        req.y,
-        req.frame,
-        path.len(),
-        path
-    ));
-    // 由深到浅给覆盖层用（滚轮往上是父级）
-    path.reverse();
-    (path, None)
-}
-
-/// 在 `parent` 的子元素里挑包含光标的那个（多个重叠时取**面积最小**的），返回元素与其矩形。
-/// `budget` 是这次查询的总节点预算：树可能很浅也可能很大（Chromium 上千节点），要能随时停。
-fn child_at(
-    walker: &IUIAutomationTreeWalker,
-    cache: &IUIAutomationCacheRequest,
-    parent: &IUIAutomationElement,
-    point: (i32, i32),
-    budget: &mut usize,
-) -> Option<(IUIAutomationElement, Rect4)> {
-    let mut child = unsafe { walker.GetFirstChildElementBuildCache(parent, cache) }.ok()?;
-    let mut best: Option<(IUIAutomationElement, Rect4)> = None;
-    loop {
-        if *budget == 0 {
-            break;
-        }
-        *budget -= 1;
-        if let Some(r) = rect_of(&child)
-            && geom::contains(r, point)
-        {
-            let area = r.2 as i64 * r.3 as i64;
-            let better = best.as_ref().is_none_or(|(_, b)| area < b.2 as i64 * b.3 as i64);
-            if better {
-                best = Some((child.clone(), r));
-            }
-        }
-        match unsafe { walker.GetNextSiblingElementBuildCache(&child, cache) } {
-            Ok(next) => child = next,
-            // 走到最后一个兄弟（`Err(S_OK)`）或出错：结束
-            Err(_) => break,
-        }
-    }
-    best
-}
-
-fn rect_of(el: &IUIAutomationElement) -> Option<Rect4> {
-    unsafe {
-        let rc: RECT = el.CachedBoundingRectangle().ok()?;
-        Some((rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GW_HWNDNEXT, GetClassNameW, GetTopWindow, GetWindow, GetWindowRect, IsIconic, IsWindowVisible,
+        GW_HWNDNEXT, GetClassNameW, GetTopWindow, GetWindow, GetWindowTextW, IsIconic, IsWindowVisible,
     };
 
-    /// 真桌面集成测试（需手动触发）：逐个可见顶层窗口，取中心点跑一次 `query()`，
+    /// 真桌面集成测试（需手动触发）：逐个可见顶层窗口，取中心点跑一次下钻，
     /// 打印层级数与层级矩形。控件级不对劲时先跑它：
     /// 层级 0 = 该程序不暴露子元素（或窗口元素都拿不到），有层级 = 能下钻。
     /// 因为现在是从 `ElementFromHandle` 往下走，**即使窗口被遮住也能测**（与截图时的行为一致）。
@@ -296,30 +256,36 @@ mod tests {
     #[test]
     #[ignore = "需要真实桌面"]
     fn uia_query_each_window() {
-        let Some((uia, cache, walker)) = init_uia() else {
+        let Some((uia, cache, kids_cache)) = init_uia() else {
             panic!("UIA 初始化失败");
         };
+        let mut session = SessionCache::default();
         let mut hwnd = unsafe { GetTopWindow(None) }.unwrap_or_default();
         let mut seen = 0;
         while !hwnd.is_invalid() {
             if unsafe { IsWindowVisible(hwnd).as_bool() } && !unsafe { IsIconic(hwnd).as_bool() } {
-                let mut buf = [0u16; 128];
-                let n = unsafe { GetClassNameW(hwnd, &mut buf) };
-                let class = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
-                let mut rc = RECT::default();
-                if unsafe { GetWindowRect(hwnd, &mut rc) }.is_ok() {
-                    let frame = (rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top);
-                    if frame.2 > 40 && frame.3 > 40 {
-                        let req = Request {
-                            seq: 1,
-                            hwnd: hwnd.0 as isize,
-                            x: frame.0 + frame.2 / 2,
-                            y: frame.1 + frame.3 / 2,
-                            frame,
-                        };
-                        let (levels, err) = query(&uia, &cache, &walker, &req);
+                let class = class_of(hwnd);
+                if let Some(frame) = dwm_frame(hwnd)
+                    && frame.2 > 40
+                    && frame.3 > 40
+                {
+                    let t0 = Instant::now();
+                    let result = cache::levels_at(
+                        &uia,
+                        &cache,
+                        &kids_cache,
+                        &mut session,
+                        hwnd.0 as isize,
+                        (frame.0 + frame.2 / 2, frame.1 + frame.3 / 2),
+                        frame,
+                    );
+                    let (levels, err) = match &result {
+                        Ok(l) => (l.as_slice(), None),
+                        Err(e) => (&[][..], Some(format!("{} 超时={}", e.message, e.timed_out))),
+                    };
+                    if !levels.is_empty() || err.is_some() {
                         println!(
-                            "{} 框{}x{}@{},{} → 层级 {} {:?} {:?}",
+                            "{} 框{}x{}@{},{} → 层级 {} {:?} 耗时 {}ms 错误 {:?}",
                             class,
                             frame.2,
                             frame.3,
@@ -327,10 +293,11 @@ mod tests {
                             frame.1,
                             levels.len(),
                             levels.first(),
+                            t0.elapsed().as_millis(),
                             err
                         );
-                        seen += 1;
                     }
+                    seen += 1;
                 }
             }
             hwnd = match unsafe { GetWindow(hwnd, GW_HWNDNEXT) } {
@@ -339,6 +306,102 @@ mod tests {
             };
         }
         println!("共 {seen} 个窗口");
+    }
+
+    /// 真桌面集成测试（需手动触发）：**浏览器里的网页元素**能不能下钻到按钮级（issue #269）。
+    ///
+    /// 把浏览器窗口铺满屏幕、光标停在正文里某个按钮上再跑：
+    /// `cargo test -- --ignored --nocapture web_element`
+    ///
+    /// 判据：至少有一个浏览器窗口的层级数 > 6（越过浏览器自己的 UI 框架就说明进到 DOM 了），
+    /// 且最深层矩形比整窗小。修前这里的层级恒为 1。
+    #[test]
+    #[ignore = "需要真实桌面 + 一个浏览器窗口"]
+    fn web_element_drill_down_reaches_dom() {
+        let Some((uia, cache, kids_cache)) = init_uia() else {
+            panic!("UIA 初始化失败");
+        };
+        let mut session = SessionCache::default();
+        let mut hwnd = unsafe { GetTopWindow(None) }.unwrap_or_default();
+        let mut best = 0usize;
+        while !hwnd.is_invalid() {
+            if unsafe { IsWindowVisible(hwnd).as_bool() } && !unsafe { IsIconic(hwnd).as_bool() } {
+                let class = class_of(hwnd);
+                // 只测浏览器：Chromium 系（Chrome / Edge）窗口类都是 `Chrome_WidgetWin_1`
+                if class.contains("Chrome_WidgetWin") {
+                    let title = window_title(hwnd);
+                    // **必须用 DWM 扩展边框**：跟 `snap::hit` 与下钻的口径一致，
+                    // 用 `GetWindowRect` 会多出阴影，于是「与窗口等大就跳过」那条判不出来，
+                    // 测试会比真实截图宽松（上一版就是这么漏掉 Edge 问题的）。
+                    let Some(frame) = dwm_frame(hwnd) else {
+                        continue;
+                    };
+                    if frame.2 > 40 && frame.3 > 40 {
+                        // 采窗口内的多点：浏览器自己的工具栏会先命中，只有正文区能进 DOM
+                        for (ix, iy) in [(2, 3), (4, 4), (6, 5), (4, 7)] {
+                            let x = frame.0 + frame.2 * ix / 8;
+                            let y = frame.1 + frame.3 * iy / 8;
+                            let t0 = Instant::now();
+                            let levels = cache::levels_at(
+                                &uia,
+                                &cache,
+                                &kids_cache,
+                                &mut session,
+                                hwnd.0 as isize,
+                                (x, y),
+                                frame,
+                            )
+                            .unwrap_or_default();
+                            println!(
+                                "{class} [{title}] 点({x},{y}) → 层级 {} 耗时 {}ms 最深 {:?}",
+                                levels.len(),
+                                t0.elapsed().as_millis(),
+                                levels.first()
+                            );
+                            best = best.max(levels.len());
+                        }
+                    }
+                }
+            }
+            hwnd = match unsafe { GetWindow(hwnd, GW_HWNDNEXT) } {
+                Ok(h) => h,
+                Err(_) => break,
+            };
+        }
+        assert!(
+            best > 6,
+            "浏览器里应能越过 UI 框架进到 DOM（层级 > 6），实测最多 {best} 层；\
+             确认有一个浏览器窗口开着且正文不为空"
+        );
+    }
+
+    fn class_of(h: HWND) -> String {
+        let mut buf = [0u16; 128];
+        let n = unsafe { GetClassNameW(h, &mut buf) };
+        String::from_utf16_lossy(&buf[..n.max(0) as usize])
+    }
+
+    fn window_title(h: HWND) -> String {
+        let mut buf = [0u16; 160];
+        let n = unsafe { GetWindowTextW(h, &mut buf) };
+        let s = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
+        s.chars().take(28).collect()
+    }
+
+    /// DWM 扩展边框（与 `overlay::snap::hit` 同一口径）。
+    fn dwm_frame(h: HWND) -> Option<Rect4> {
+        let mut rc = RECT::default();
+        unsafe {
+            DwmGetWindowAttribute(
+                h,
+                DWMWA_EXTENDED_FRAME_BOUNDS,
+                (&raw mut rc).cast(),
+                size_of::<RECT>() as u32,
+            )
+        }
+        .ok()?;
+        let (w, ht) = (rc.right - rc.left, rc.bottom - rc.top);
+        (w > 0 && ht > 0).then_some((rc.left, rc.top, w, ht))
     }
 
     // 矩形工具（`clip` / `contains` / 客户区兜底）的用例已随实现搬到 `uia::geom`。

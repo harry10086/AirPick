@@ -104,6 +104,7 @@ impl super::Overlay {
         if action != toolbar::Action::LineMenu {
             self.close_line_menu();
         }
+        let mode_before = self.mode;
         // 徽标形态下拉同理：自己走 toggle，其余动作一律先收起（EDT-20）
         if action != toolbar::Action::BadgeMenu {
             self.close_badge_menu();
@@ -208,6 +209,9 @@ impl super::Overlay {
         // 工具栏自身外观或第二行显隐可能变化
         self.refresh_toolbar();
         self.repaint_toolbar_chrome();
+        if self.mode != mode_before {
+            self.sync_picker_visibility();
+        }
     }
 
     /// 撤销（Ctrl+Z）。

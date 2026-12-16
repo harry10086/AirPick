@@ -79,6 +79,12 @@ keys!(
         /// 粘贴超出 4096 字被截断（`{n}`）。
         TextPasteTruncated,
 
+        // ── 屏幕吸色（issue #255 / ADR 0055）──
+        /// 取色浮层提示：`Shift` 切换色值格式。
+        PickerHintFormat,
+        /// 取色浮层提示：`C` 复制色值。
+        PickerHintCopy,
+
         // ── 输出错误（overlay.output.*）──
         OutputPinAllocFailed,
         OutputPinLockFailed,

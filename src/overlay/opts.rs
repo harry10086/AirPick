@@ -49,6 +49,8 @@ pub struct OverlayOpts {
     pub window_snap: bool,
     /// 控件级捕捉（CAP-6 二级 / ADR 0039）：在整窗吸附上再下钻到 UIA 子控件。
     pub control_snap: bool,
+    /// 屏幕吸色（issue #255 / ADR 0055，issue #281 加开关）：移动态光标旁显示取色浮层。
+    pub color_picker: bool,
     /// 色块颜色（EDT-7 / EDT-19）：2 个纯色，来自配置，缺省为红 / 橙黄。
     pub colors: [[u8; 4]; crate::editor::SOLID_COUNT],
     /// 上次选中的色块下标（含渐变色块，0..SWATCH_COUNT）：下次截图沿用。
@@ -57,6 +59,8 @@ pub struct OverlayOpts {
     pub line_style: crate::editor::LineStyle,
     /// 新建徽标的形态（EDT-20）：来自配置，缺省为自动编号。
     pub badge_mark: crate::editor::BadgeMark,
+    /// 取色器的色值格式（issue #255）：来自配置，缺省为 HEX，切过后记住。
+    pub picker_format: crate::overlay::picker::Format,
     /// 保存偏好（OUT-2）：文件名模板、上次格式与上次目录。
     pub save: crate::settings::SavePrefs,
     /// 界面缩放（CAP-5）。

@@ -9,7 +9,8 @@
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GW_HWNDNEXT, GetClassNameW, GetTopWindow, GetWindow, GetWindowRect, IsIconic, IsWindowVisible,
+    GW_HWNDNEXT, GWL_EXSTYLE, GetClassNameW, GetTopWindow, GetWindow, GetWindowLongPtrW, GetWindowRect, IsIconic,
+    IsWindowVisible, WS_EX_TRANSPARENT,
 };
 
 use super::super::geometry::SelRect;
@@ -35,8 +36,8 @@ pub(super) fn window_at(
             && contains(hit, sx, sy)
             && is_candidate(hwnd)
             // 命中判定用 `GetWindowRect`（便宜），最终矩形才问 DWM（贵）；
-            // DWM 拿不到有意义的矩形（DirectX 独占全屏等）就整个跳过，不回退 `GetWindowRect`
-            && let Some(frame) = dwm_frame_rect(hwnd)
+            // DWM 拿不到有意义的矩形（DirectX 独占全屏等）或光标在阴影带内就整个跳过，不回退 `GetWindowRect`
+            && let Some(frame) = visible_frame_hit(dwm_frame_rect(hwnd), sx, sy)
             && let Some(rect) = clip(frame, origin, size)
         {
             return Some((hwnd.0 as isize, rect));
@@ -46,14 +47,23 @@ pub(super) fn window_at(
     None
 }
 
-/// 候选窗口筛选：可见、未最小化、未被 DWM 隐身、不是桌面壳。
+/// 候选窗口筛选：可见、未最小化、不是鼠标穿透层、未被 DWM 隐身、不是桌面壳。
 fn is_candidate(hwnd: HWND) -> bool {
     unsafe {
         if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
             return false;
         }
     }
-    !is_cloaked(hwnd) && !is_desktop(hwnd)
+    !is_click_through(hwnd) && !is_cloaked(hwnd) && !is_desktop(hwnd)
+}
+
+/// 鼠标穿透层（`WS_EX_TRANSPARENT`）：用户物理上「指」不到它，命中它必然是误判（issue #225）。
+fn is_click_through(hwnd: HWND) -> bool {
+    is_transparent_ex_style(unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) })
+}
+
+fn is_transparent_ex_style(ex: isize) -> bool {
+    ex & WS_EX_TRANSPARENT.0 as isize != 0
 }
 
 /// DWM 隐身的窗口（`DWMWA_CLOAKED`）：UWP 挂起、虚拟桌面切换后残留的幽灵窗口，
@@ -103,6 +113,13 @@ fn dwm_frame_rect(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
         rc.bottom -= inset;
     }
     nonempty(rc)
+}
+
+/// `GetWindowRect` 已保证含光标，这里只校验可见边框：光标落在阴影带时
+/// `frame` 不含光标，返回 `None` 让调用方沿 Z 序继续找（issue #285）。
+fn visible_frame_hit(frame: Option<(i32, i32, i32, i32)>, sx: i32, sy: i32) -> Option<(i32, i32, i32, i32)> {
+    let frame = frame?;
+    contains(frame, sx, sy).then_some(frame)
 }
 
 fn nonempty(rc: RECT) -> Option<(i32, i32, i32, i32)> {

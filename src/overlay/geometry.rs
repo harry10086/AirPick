@@ -133,18 +133,38 @@ pub(super) fn info_text_below(sel: SelRect, screen_h: i32, toolbar_h: i32, ui: U
 
 /// 估算信息文本占位矩形（供脏区域与工具栏避让使用，宽度保守）。
 pub(super) fn text_rect(sel: SelRect, screen_w: i32, screen_h: i32, toolbar_h: i32, ui: Ui) -> SelRect {
+    text_rect_in(sel, screen_w, screen_h, toolbar_h, ui, None)
+}
+
+/// 同 `text_rect`，但把落点夹在 `limit`（选区所在显示器工作区）内（ADR 0059）。
+pub(super) fn text_rect_in(
+    sel: SelRect,
+    screen_w: i32,
+    screen_h: i32,
+    toolbar_h: i32,
+    ui: Ui,
+    limit: Option<SelRect>,
+) -> SelRect {
     let (text_h, offset, pad_x) = (info_text_h(ui), info_offset(ui), info_pad_x(ui));
     let len = format!("{} × {}", sel.w, sel.h).chars().count() as i32;
-    // 16px Segoe UI Semibold 下「1173 × 801」实测 92px，按 10px/字符估仍偏保守。
     let tw = (len * ui.px(10.0) + pad_x * 2 + 4).min(screen_w.max(0));
     let ty = if info_text_below(sel, screen_h, toolbar_h, ui) {
         sel.y + sel.h + offset
     } else {
         sel.y - text_h - offset
     };
+    let bounds = limit.unwrap_or(SelRect {
+        x: 0,
+        y: 0,
+        w: screen_w,
+        h: screen_h,
+    });
+    let (lo_x, hi_x) = (bounds.x + 4, (bounds.x + bounds.w - 4).max(bounds.x + 4 + 1));
+    let (lo_y, hi_y) = (bounds.y + 2, (bounds.y + bounds.h - 2).max(bounds.y + 2 + 1));
+    let x = sel.x.clamp(lo_x, (hi_x - tw).max(lo_x));
     SelRect {
-        x: sel.x.min((screen_w - tw - 8).max(4)).max(4),
-        y: ty,
+        x,
+        y: ty.clamp(lo_y, (hi_y - text_h).max(lo_y)),
         w: tw,
         h: text_h,
     }

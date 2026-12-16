@@ -47,6 +47,8 @@ pub(in crate::i18n) fn overlay(k: crate::i18n::OverlayKey) -> &'static str {
         TextCopyFailed => "Copy failed, please retry",
         TextPasteEmpty => "No text in clipboard",
         TextPasteTruncated => "Pasted (truncated to {n} chars)",
+        PickerHintFormat => "Shift: format",
+        PickerHintCopy => "C: copy",
 
         WaterText => "Text",
         WaterImage => "Image",

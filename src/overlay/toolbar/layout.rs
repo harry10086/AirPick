@@ -8,7 +8,7 @@ use super::{
     SW_BASE, SecondRow, Toolbar, WATER_BTN_W_BASE, WATER_SLIDER_GAP_BASE, WATER_TRACK_W_BASE, slider_label_w,
     slider_value_w,
 };
-use crate::overlay::geometry::{SelRect, info_offset, info_text_below, info_text_h};
+use crate::overlay::geometry::SelRect;
 use crate::overlay::ui::Ui;
 use crate::settings::{ToolbarConfig, ToolbarGroup, ToolbarSlot};
 
@@ -48,6 +48,8 @@ pub struct Shown<'a> {
     pub show_output: bool,
     /// 选区是否可移动（ADR 0036）：贴图编辑模式选区锁定，「移动」按钮不画。
     pub show_move: bool,
+    /// 整个工具栏暂不绘制（issue #254）：框选 / 拖手柄 / 平移选区期间让画面干净，松手再出现。
+    pub hidden: bool,
 }
 
 impl Shown<'_> {
@@ -88,15 +90,27 @@ fn item_of(slot: ToolbarSlot, ui: Ui) -> Option<(Action, i32, i32)> {
     })
 }
 
-/// 计算工具栏布局：优先放在选区下方，空间不足则放上方。
-/// 元素按可见性裁剪、宽度按可见项重算；**全部元素都被隐藏时返回 `None`**（R4：工具栏整体不绘制，
-/// 尺寸提示、截图与出图不受影响）。
+/// 计算工具栏布局（不限显示器，用于贴图编辑模式与单测）。
 pub fn layout_ex(sel: SelRect, screen_w: i32, screen_h: i32, shown: &Shown, ui: Ui) -> Option<Toolbar> {
+    layout_in(sel, screen_w, screen_h, shown, ui, None)
+}
+
+/// 计算工具栏布局，并收进 `limit`（选区所在显示器工作区，ADR 0059）。
+pub fn layout_in(
+    sel: SelRect,
+    screen_w: i32,
+    screen_h: i32,
+    shown: &Shown,
+    ui: Ui,
+    limit: Option<SelRect>,
+) -> Option<Toolbar> {
+    if shown.hidden {
+        return None;
+    }
     let (row_h, h2) = (ui.px(H_BASE), ui.px(H2_BASE));
     let btn = ui.px(BTN_BASE);
     let (gap, sep, pad) = (ui.px(GAP_BASE), ui.px(SEP_BASE), ui.px(PAD_BASE));
     let row_gap = ui.px(ROW_GAP_BASE);
-    let margin = ui.px(4.0);
 
     let mut c = Cursor { x: pad, gap, sep };
     let mut hits: Vec<(SelRect, Action)> = Vec::new();
@@ -205,23 +219,13 @@ pub fn layout_ex(sel: SelRect, screen_w: i32, screen_h: i32, shown: &Shown, ui: 
     // 第二行相对工具栏顶部的偏移：第一行不存在时不留行间距
     let dy2 = total_h - h2;
     let w = w1.max(w2);
-    let x = sel.x.clamp(margin, (screen_w - w - margin).max(margin));
-    // 信息文字占位（见 overlay::text_rect）：默认贴选区下方，与文字同侧时再让出一个文字高度；
-    // 下方塞不下就翻到上方，且避开文字块（见 geometry::info_text_below）。
-    // 贴图编辑模式（`show_output == false`）不画信息文字，也不为它预留空间。
-    let show_output = shown.show_output;
-    let offset = info_offset(ui);
-    let text_below = show_output && info_text_below(sel, screen_h, total_h, ui);
-    let below = sel.y + sel.h + offset + if text_below { info_text_h(ui) } else { 0 };
-    let y = if below + total_h + margin <= screen_h {
-        below
-    } else if show_output && text_below {
-        (sel.y - offset - total_h).max(ui.px(2.0))
-    } else if show_output {
-        (sel.y - info_text_h(ui) - offset - offset - total_h).max(ui.px(2.0))
-    } else {
-        (sel.y - offset - total_h).max(ui.px(2.0))
-    };
+    let bounds = limit.unwrap_or(SelRect {
+        x: 0,
+        y: 0,
+        w: screen_w,
+        h: screen_h,
+    });
+    let (x, y) = super::place::place(sel, bounds, screen_h, total_h, w, shown.show_output, ui);
     // 元素全被隐藏（只剩第二行或什么都没有）时，`first` 是**零尺寸哨兵**：
     // 绘制侧只在 `dividers` 非空时读 `first.y` / `first.h`，而 `dividers` 非空 ⟺ 第一行有元素。
     // 新增读取点请判 `w`/`h`，不要假定 `first` 一定有高度。

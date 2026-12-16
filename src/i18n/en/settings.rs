@@ -14,6 +14,7 @@ pub(in crate::i18n) fn settings(k: SettingsKey) -> &'static str {
     match k {
         NavGeneral => "General",
         NavToolbar => "Toolbar",
+        ToolbarPageTitle => "Quick Capture Toolbar",
         NavHotkeys => "Shortcuts",
         NavSave => "Save",
         NavAppearance => "Appearance",
@@ -37,6 +38,7 @@ pub(in crate::i18n) fn settings(k: SettingsKey) -> &'static str {
         GeneralAutoStudioMin => "Open minimized",
         GeneralWindowSnap => "Window snap",
         GeneralControlSnap => "Control-level snap",
+        GeneralColorPicker => "Color picker & magnifier",
         GeneralOpenLogFolder => "Long shot log (no passwords)",
         GeneralOpenLogFolderBtn => "Open log folder",
         GeneralOcrApi => "OCR translate API (blank = keyless)",

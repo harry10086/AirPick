@@ -9,10 +9,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::i18n::SettingsKey as K;
 
-/// 默认保存目录（`%USERPROFILE%\Pictures\airsnip`，沿用旧默认位置）。
-pub const DEFAULT_DIR: &str = r"%USERPROFILE%\Pictures\airsnip";
+/// 默认保存目录（`%USERPROFILE%\Pictures\AirPick`）。
+pub const DEFAULT_DIR: &str = r"%USERPROFILE%\Pictures\AirPick";
 /// 默认文件名模板（不含扩展名；与旧的「日期 + 时间」命名等价）。
-pub const DEFAULT_NAME: &str = "airsnip_$yyyy$-$MM$-$dd$_$HH$-$mm$-$ss$";
+pub const DEFAULT_NAME: &str = "AirPick_$yyyy$-$MM$-$dd$_$HH$-$mm$-$ss$";
 
 /// 快速保存的图片格式（扩展名）（OUT-2）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -139,6 +139,21 @@ impl QuickSaveConfig {
     /// 迁移（0.13 开发期 → 正式）：把遗留的整条路径模板拆成「目录 + 文件名」。
     /// 只在两段都没设置时生效，用户已经分别填过就不动。
     pub fn migrate(&mut self) {
+        // 将旧版未自定义过的默认目录/文件名平滑迁移至 AirPick 默认值
+        if self
+            .dir
+            .as_deref()
+            .is_some_and(|d| d.trim().eq_ignore_ascii_case(r"%USERPROFILE%\Pictures\airsnip"))
+        {
+            self.dir = None;
+        }
+        if self
+            .name
+            .as_deref()
+            .is_some_and(|n| n.trim() == "airsnip_$yyyy$-$MM$-$dd$_$HH$-$mm$-$ss$")
+        {
+            self.name = None;
+        }
         if self.dir.is_some() || self.name.is_some() {
             return;
         }

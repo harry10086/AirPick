@@ -13,6 +13,7 @@ pub(in crate::i18n) fn settings(k: SettingsKey) -> &'static str {
     match k {
         NavGeneral => "一般",
         NavToolbar => "ツールバー",
+        ToolbarPageTitle => "クイック撮影ツールバー",
         NavHotkeys => "ショートカット",
         NavSave => "保存",
         NavAppearance => "外観",
@@ -36,6 +37,7 @@ pub(in crate::i18n) fn settings(k: SettingsKey) -> &'static str {
         GeneralAutoStudioMin => "最小化して開く",
         GeneralWindowSnap => "ウィンドウ吸着",
         GeneralControlSnap => "コントロール単位の吸着",
+        GeneralColorPicker => "スポイトと拡大鏡",
         GeneralOpenLogFolder => "長い撮影ログ（パスワードなし）",
         GeneralOpenLogFolderBtn => "ログフォルダーを開く",
         GeneralOcrApi => "OCR 翻訳 API（空欄はキー不要）",

@@ -12,6 +12,7 @@ mod layout;
 mod line;
 pub(crate) mod linemenu;
 pub(crate) mod menu;
+mod place;
 pub(crate) mod tip;
 
 use std::sync::Arc;
@@ -244,7 +245,7 @@ pub(crate) fn badge_corner(r: SelRect, ui: Ui) -> SelRect {
     }
 }
 
-pub(crate) use layout::{Shown, layout_ex};
+pub(crate) use layout::{Shown, layout_ex, layout_in};
 
 /// 水印滑杆的标签宽：按**当前语言的实际量宽**算（用户反馈固定 52 太占地方，
 /// 「间距」比「透明度」窄 13px 却白留着）。右边额外 2px 是贴轨道的呼吸位。
@@ -308,6 +309,7 @@ mod tests {
             second: if text_row { SecondRow::Text } else { SecondRow::None },
             show_output: true,
             show_move: true,
+            hidden: false,
         }
     }
 
@@ -648,6 +650,7 @@ mod tests {
             second: SecondRow::None,
             show_output: false,
             show_move: false,
+            hidden: false,
         };
         let edit = layout_ex(s, 2560, 1440, &editing, base()).expect("应有工具栏");
         let is_output = |a: &Action| matches!(a, Action::Pin | Action::Longshot);
@@ -695,6 +698,7 @@ mod tests {
             second: SecondRow::Water { tiled: true },
             show_output: true,
             show_move: true,
+            hidden: false,
         };
         let tiled = layout_ex(s, 1920, 1080, &shown, ui).expect("应有工具栏");
         assert!(
@@ -747,6 +751,7 @@ mod tests {
             second: SecondRow::Water { tiled: true },
             show_output: true,
             show_move: true,
+            hidden: false,
         };
         let bar = layout_ex(sel(100, 100, 400, 300), 1920, 1080, &shown, ui).expect("应有工具栏");
         let track = bar
@@ -812,6 +817,7 @@ mod tests {
             second: crate::overlay::toolbar::SecondRow::Water { tiled: true },
             show_output: true,
             show_move: true,
+            hidden: false,
         };
         let bar = layout_ex(sel(10, 10, 600, 300), 800, 400, &shown, ui).expect("应有工具栏");
         let mut state = state;

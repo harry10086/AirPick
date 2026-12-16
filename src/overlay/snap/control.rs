@@ -6,34 +6,33 @@
 //! 保证 UI 线程永不等待（目标无响应时 UIA 会阻塞 10 秒，见 `docs/uia-probe.md`）。
 
 use windows::Win32::Foundation::POINT;
-use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, KillTimer, SetTimer};
 
 use super::super::geometry::SelRect;
-use super::anim;
+use super::{RETRY_DELAY_MS, RETRY_TIMER_ID, anim};
 
 impl super::super::Overlay {
-    /// 发一次控件级查询：只在开关打开、窗口未熔断时。
-    pub(super) fn request_controls(&mut self, hwnd: isize, sx: i32, sy: i32, frame: SelRect) {
-        // 幂等：worker 已在 `run` 里起来时这句是空操作。传的必须是**覆盖层自己**的句柄
-        // （worker 拿它 `PostMessage` 唤醒），**不是** `hwnd`（那是被吸附的目标窗口）。
+    /// 发一次控件级查询：只在开关打开、窗口未熔断时。返回是否真的发出去了。
+    pub(super) fn request_controls(&mut self, hwnd: isize, sx: i32, sy: i32, frame: SelRect) -> bool {
         self.uia.spawn(self.hwnd);
-        // worker 全程用**屏幕坐标**：窗口边框也得加上抓屏原点，否则副屏（负坐标）下裁错了
         let (ox, oy) = (self.capture.origin_x, self.capture.origin_y);
         let screen_frame = (frame.x + ox, frame.y + oy, frame.w, frame.h);
-        let _ = self.uia.request(hwnd, sx, sy, screen_frame);
+        self.uia.request(hwnd, sx, sy, screen_frame)
     }
 
     /// 控件级回包（`WM_SNAP_RESULT`）：仍是同一个窗口、且光标仍在目标控件上才用，否则丢弃。
-    /// 回包里的坐标是**屏幕物理像素**（与 worker 同一口径），这里转回覆盖层坐标。
     pub(in crate::overlay) fn on_uia_reply(&mut self) {
         let Some((hwnd, levels)) = self.uia.take() else {
             return;
         };
-        // 已经换窗口，或按下待定中（`pending.rect` 已定死）：此刻改候选会让
-        // 「看到的」与「松手选中的」分叉，回包直接作废（ADR 0039 §12）。
         if hwnd != self.snap.hwnd() || self.snap.pending.is_some() {
             return;
         }
+        if levels.is_empty() {
+            self.schedule_empty_retry();
+            return;
+        }
+        self.snap.reset_retries();
         let (ox, oy) = (self.capture.origin_x, self.capture.origin_y);
         let levels: Vec<SelRect> = levels
             .into_iter()
@@ -44,9 +43,6 @@ impl super::super::Overlay {
                 h,
             })
             .collect();
-        // 层级是按**请求发出时**的光标点算的；回包抵达前光标可能已移到另一个控件。
-        // 换成它就会高亮一块光标不在里面的矩形，按下去还会退化成自由框选
-        // （`begin_snap_pending` 的 `contains` 判定失败），所以只接受「最深一级仍含当前光标」的回包。
         let Some(deepest) = levels.first() else {
             return;
         };
@@ -55,10 +51,78 @@ impl super::super::Overlay {
             return;
         }
         if !deepest.contains(cur.x - ox, cur.y - oy) {
+            self.recheck_controls_at_cursor("回包不含光标");
             return;
         }
         if let Some(target) = self.snap.set_levels(levels) {
             self.snap_to(target, true);
+        }
+        self.recheck_controls_at_cursor("已跑远");
+    }
+
+    /// 回包作废后按当前光标位置补发一次控件查询（issue #285）。
+    fn recheck_controls_at_cursor(&mut self, reason: &str) {
+        if !self.snap_enabled() || !self.control_snap || self.snap.pending.is_some() || self.uia.busy() {
+            return;
+        }
+        let mut cur = POINT::default();
+        if unsafe { GetCursorPos(&mut cur) }.is_err() {
+            return;
+        }
+        let (ox, oy) = (self.capture.origin_x, self.capture.origin_y);
+        let (x, y) = (cur.x - ox, cur.y - oy);
+        let Some(window) = self.snap.window() else {
+            return;
+        };
+        if !window.contains(x, y) || self.snap.last_query == Some((x, y)) {
+            return;
+        }
+        if !self.snap.needs_query(x, y) {
+            return;
+        }
+        self.snap.mark_queried(x, y);
+        crate::overlay::uia::debug(&format!(
+            "补查（{reason}）：光标在 ({x},{y})，对 hwnd={:#x} 重发",
+            self.snap.hwnd()
+        ));
+        let _ = self.request_controls(self.snap.hwnd(), cur.x, cur.y, window);
+    }
+
+    /// 空回包 → 延时补查一次（issue #269 / ADR 0056）。
+    fn schedule_empty_retry(&mut self) {
+        if !self.snap.can_retry() {
+            return;
+        }
+        if unsafe { SetTimer(Some(self.hwnd), RETRY_TIMER_ID, RETRY_DELAY_MS, None) } == 0 {
+            self.retry_empty_query();
+        }
+    }
+
+    /// 补查定时器到点：光标还在同一个窗口、仍是移动态、仍无选区，就重发一次查询。
+    pub(in crate::overlay) fn on_retry_timer(&mut self) {
+        let _ = unsafe { KillTimer(Some(self.hwnd), RETRY_TIMER_ID) };
+        self.retry_empty_query();
+    }
+
+    fn retry_empty_query(&mut self) {
+        if !self.snap_enabled() || !self.control_snap || self.snap.pending.is_some() || !self.snap.can_retry() {
+            return;
+        }
+        let mut cur = POINT::default();
+        if unsafe { GetCursorPos(&mut cur) }.is_err() {
+            return;
+        }
+        let (ox, oy) = (self.capture.origin_x, self.capture.origin_y);
+        let (x, y) = (cur.x - ox, cur.y - oy);
+        let Some(window) = self.snap.window() else {
+            return;
+        };
+        if !window.contains(x, y) {
+            return;
+        }
+        self.snap.mark_queried(x, y);
+        if self.request_controls(self.snap.hwnd(), cur.x, cur.y, window) {
+            self.snap.take_retry();
         }
     }
 

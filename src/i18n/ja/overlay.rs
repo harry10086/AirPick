@@ -47,6 +47,8 @@ pub(in crate::i18n) fn overlay(k: crate::i18n::OverlayKey) -> &'static str {
         TextCopyFailed => "コピーに失敗しました",
         TextPasteEmpty => "クリップボードに文字がありません",
         TextPasteTruncated => "貼り付けました（{n} 文字に切り詰め）",
+        PickerHintFormat => "Shift: 形式切替",
+        PickerHintCopy => "C: コピー",
 
         WaterText => "文字",
         WaterImage => "画像",

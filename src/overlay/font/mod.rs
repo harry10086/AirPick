@@ -149,7 +149,11 @@ impl super::Overlay {
         }
         let old = self.chrome_rect();
         let (vw, vh) = (self.display.width() as i32, self.display.height() as i32);
-        self.bar = toolbar::layout_ex(sel, vw, vh, &self.toolbar_shown(), self.ui);
+        let limit = (!self.locked_selection)
+            .then(|| super::monitors::work_area_for(sel))
+            .flatten();
+        let bar = toolbar::layout_in(sel, vw, vh, &self.toolbar_shown(), self.ui, limit);
+        self.set_bar(bar);
         // 第二行显隐会改变工具栏高度，面板位置随之失效
         self.font_list = None;
         self.color_panel = None;

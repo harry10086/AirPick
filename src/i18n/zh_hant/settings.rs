@@ -12,6 +12,7 @@ pub(in crate::i18n) fn settings(k: SettingsKey) -> &'static str {
     match k {
         NavGeneral => "一般",
         NavToolbar => "工具列",
+        ToolbarPageTitle => "快捷截圖工具列",
         NavHotkeys => "快速鍵",
         NavSave => "儲存",
         NavAppearance => "外觀",
@@ -35,6 +36,7 @@ pub(in crate::i18n) fn settings(k: SettingsKey) -> &'static str {
         GeneralAutoStudioMin => "開啟並最小化",
         GeneralWindowSnap => "視窗吸附",
         GeneralControlSnap => "控制項捕捉",
+        GeneralColorPicker => "螢幕取色與放大鏡",
         GeneralOpenLogFolder => "長截圖日誌（不含密碼，可刪）",
         GeneralOpenLogFolderBtn => "開啟日誌資料夾",
         GeneralOcrApi => "OCR 翻譯介面（留空用免 Key）",

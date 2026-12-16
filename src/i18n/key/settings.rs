@@ -7,6 +7,8 @@ keys!(
         // ── 导航页名（settings.nav.*）──
         NavGeneral,
         NavToolbar,
+        /// 工具栏设置页顶部标题（区别于左侧窄导航名）。
+        ToolbarPageTitle,
         NavHotkeys,
         NavSave,
         NavAppearance,
@@ -37,6 +39,8 @@ keys!(
         GeneralAutoStudioMin,
         GeneralWindowSnap,
         GeneralControlSnap,
+        /// 屏幕吸色开关（issue #281）。
+        GeneralColorPicker,
         GeneralOpenLogFolder,
         /// 通用页「打开日志文件夹」按钮文案（SYS-9）。
         GeneralOpenLogFolderBtn,

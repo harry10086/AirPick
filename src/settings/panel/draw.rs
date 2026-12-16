@@ -271,7 +271,14 @@ fn draw_content_header(pixmap: &mut Pixmap, panel: &Panel) {
     let s = panel.scale;
     let size = 18.0 * s;
     let x = (super::controls::NAV_W as f32 + super::controls::PAD as f32) * s;
-    draw_text(pixmap, x, (10.0 * s).max(4.0), panel.section.title(), size, p.text);
+    draw_text(
+        pixmap,
+        x,
+        (10.0 * s).max(4.0),
+        panel.section.header_title(),
+        size,
+        p.text,
+    );
 }
 
 /// 绘制一行：悬停底色 + 标签 + 右侧控件。

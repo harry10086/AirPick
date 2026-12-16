@@ -7,7 +7,7 @@
 
 use crate::render;
 
-use super::super::geometry::{SelRect, expand_rect, intersect_rect, text_rect, union_rect};
+use super::super::geometry::{SelRect, expand_rect, intersect_rect, text_rect_in, union_rect};
 use super::super::objedit;
 
 /// 对象包围框与控制柄的脏区外扩基准值（手柄画在包围盒之外）。
@@ -44,14 +44,17 @@ impl super::super::Overlay {
             self.badge_menu.as_ref().map(|m| m.rect()),
             self.tip.bubble.as_ref().map(|b| b.rect),
             self.text_edit.as_ref().map(|e| e.region()),
+            // 取色浮层（issue #255 / ADR 0055）：整块绘制，相交就必须整块上屏
+            self.picker.rect,
         ];
         let mut r = grow_for_blocks(r, blocks.into_iter().flatten(), CHROME_PAD);
         // 尺寸提示（HUD）同样整块绘制：位置由选区几何算出，故在这里现算
         let (w, h) = (self.display.width() as i32, self.display.height() as i32);
         let hud = match self.selection {
             Some(sel) if !self.locked_selection => {
-                let bar_h = self.bar.as_ref().map(|b| b.rect.h).unwrap_or(0);
-                Some(text_rect(sel, w, h, bar_h, self.ui))
+                let bar_h = self.reserved_bar_h();
+                let limit = super::super::monitors::work_area_for(sel);
+                Some(text_rect_in(sel, w, h, bar_h, self.ui, limit))
             }
             // 窗口吸附的候选尺寸提示（ADR 0037）：没有工具栏，避让高度按 0 算
             _ => self

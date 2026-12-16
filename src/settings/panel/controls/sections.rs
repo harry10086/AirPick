@@ -100,6 +100,14 @@ pub(super) fn section_rows(
                 &mut y,
                 items,
             );
+            // 屏幕吸色与放大镜（issue #255 / #281）
+            push(
+                RowId::ColorPicker,
+                RowKind::Toggle,
+                K::GeneralColorPicker.text(),
+                &mut y,
+                items,
+            );
             // OCR 翻译接口设置（OCR-1：留空即用免 Key 默认接口）
             push(
                 RowId::OcrApiConfig,
@@ -301,6 +309,7 @@ mod tests {
             K::GeneralDoubleClickPin,
             K::GeneralWindowSnap,
             K::GeneralControlSnap,
+            K::GeneralColorPicker,
             K::GeneralOpenLogFolder,
             K::SaveNotify,
             K::SaveAlsoCopy,

@@ -362,6 +362,7 @@ mod tests {
                 second: super::super::SecondRow::None,
                 show_output: true,
                 show_move: true,
+                hidden: false,
             },
             base(),
         )

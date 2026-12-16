@@ -77,6 +77,8 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARA
             overlay.apply_cursor_at(x, y);
             // 悬浮提示（EDT-10）：悬停目标变化时重设定时器
             overlay.on_tip_hover(x, y);
+            // 屏幕吸色（issue #255 / ADR 0055）：移动态下采样准心处颜色并重绘浮层
+            overlay.on_picker_move(x, y);
             LRESULT(0)
         }
         // 定时器全靠 wparam 区分用途（ID 唯一性由 `tests::timer_ids_are_unique` 守门）：
@@ -88,6 +90,7 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARA
                 id if id == toast::TIMER_ID => overlay.on_toast_timer(),
                 id if id == super::fade::TIMER_ID => overlay.on_fade_timer(),
                 id if id == super::snap::ANIM_TIMER_ID => overlay.on_snap_anim_timer(),
+                id if id == super::snap::RETRY_TIMER_ID => overlay.on_retry_timer(),
                 id if id == super::water_preview::TIMER_ID => overlay.on_water_preview_timer(),
                 // 复制到剪贴板的「等回包」超时（OUT-1）：回包丢了也要能退出截图
                 id if id == super::annotate::COPY_WAIT_TIMER_ID => overlay.on_copy_wait_timeout(),
@@ -233,6 +236,8 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARA
                 // PrintScreen 系统只派发松键消息、没有 WM_KEYDOWN（#67）
                 overlay.on_aux_key(vk);
             }
+            // 取色态下 Shift 松开 = 切换色值格式（issue #255 / ADR 0055）
+            keydown::on_keyup(overlay, vk);
             LRESULT(0)
         }
         // 鼠标中键 / 侧键当热键（ADR 0019）：长截图键 / 贴选区 / 工具切换键绑到它们时直接生效
@@ -273,6 +278,7 @@ mod tests {
             ("cancel_hint", crate::overlay::cancel_hint::TIMER_ID),
             ("fade", crate::overlay::fade::TIMER_ID),
             ("snap_anim", crate::overlay::snap::ANIM_TIMER_ID),
+            ("snap_retry", crate::overlay::snap::RETRY_TIMER_ID),
             ("toast", crate::overlay::toast::TIMER_ID),
             ("water_preview", crate::overlay::water_preview::TIMER_ID),
             ("copy_wait", crate::overlay::annotate::COPY_WAIT_TIMER_ID),

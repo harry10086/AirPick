@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! 控件级捕捉的覆盖层侧状态（CAP-6 二级 / ADR 0039）：请求调度、回包取用与熔断。
-//! 真正的 UIA 调用在 `worker` 线程里（见其文档：无响应目标会阻塞 10 秒）。
+//! 真正的 UIA 调用在 `worker` 线程里（见其文档：慢窗口会阻塞整个 worker，
+//! 现由 `CUIAutomation8` 的 200ms 超时兜底，超时与耗时 ≥ `SLOW_MS` 一样拉黑窗口）。
 //!
 //! 时序：鼠标换窗口 → 先亮整窗候选（立即可用）→ 异步发一次查询 →
 //! 回包到了、且光标还在同一个窗口 → 换成最深一级控件；之后滚轮可上下爬层级。
 
+mod cache;
+mod drill;
 mod geom;
 mod worker;
 
@@ -18,7 +21,7 @@ const BLOCK_FOR: Duration = Duration::from_secs(30);
 const SLOW_MS: u64 = 1000;
 
 /// `AIRSNIP_DEBUG=1` 时打一行调试日志（与仓库其它调试输出同一口径）。
-fn debug(msg: &str) {
+pub(super) fn debug(msg: &str) {
     if crate::app::mouse::debug_enabled() {
         eprintln!("[airsnip] uia: {msg}");
     }
@@ -67,7 +70,7 @@ impl Uia {
 
     /// 取回包：只有「待回包的那一代 + 那一个窗口」才算数，旧回包直接丢。
     /// 顺便维护熔断表（耗时超过 `SLOW_MS` 的窗口冷却 `BLOCK_FOR`）。
-    pub(super) fn take(&mut self) -> Option<(isize, Vec<worker::Rect4>)> {
+    pub(super) fn take(&mut self) -> Option<(isize, Vec<geom::Rect4>)> {
         // 锁中毒（实践上不会发生，因为锁内只有一次赋值）：把在途标记清掉，
         // 否则控件级会因为一次异常永久静默（`busy()` 恒为真，再也不发请求）。
         let Some(reply) = ({
@@ -94,13 +97,22 @@ impl Uia {
             reply.elapsed_ms,
             reply.error
         ));
-        if reply.elapsed_ms >= SLOW_MS {
+        // 超时也触发熔断（短超时下耗时不到 `SLOW_MS`，但说明目标无响应，
+        // 不熔断的话每挪 24px 就会再卡 200ms）。
+        if should_block(reply.elapsed_ms, reply.timed_out) {
             self.block(reply.hwnd);
         }
-        if reply.error.is_some() {
+        // 超时错误直接丢弃（窗口已拉黑）；**非超时错误**（如 `E_ACCESSDENIED`）
+        // 仍按旧行为返回空层级，让覆盖层走 `schedule_empty_retry` 的空结果补查（Phase 1 审查补回）。
+        if reply.error.is_some() && reply.timed_out {
             return None;
         }
-        Some((reply.hwnd, reply.levels))
+        let levels = if reply.error.is_some() {
+            Vec::new()
+        } else {
+            reply.levels
+        };
+        Some((reply.hwnd, levels))
     }
 
     /// 是否有请求在途（worker 正在算上一次）：在途时不再发，避免堆积。
@@ -124,6 +136,11 @@ impl Uia {
     }
 }
 
+/// 熔断判据：耗时超过 `SLOW_MS` 或本次是超时错误。普通错误（如 `E_ACCESSDENIED`）不熔断。
+fn should_block(elapsed_ms: u64, timed_out: bool) -> bool {
+    elapsed_ms >= SLOW_MS || timed_out
+}
+
 impl super::Overlay {
     /// 早一点把 worker 起来：COM 初始化 + 预热查询（实测首次查询 20–40ms）
     /// 趁覆盖层淡入那 120ms 先付掉，别让用户第一次悬停撞上。
@@ -135,6 +152,14 @@ impl super::Overlay {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 超时熔断：200ms 超时的回包耗时 < SLOW_MS 也要拉黑；普通错误不拉黑。
+    #[test]
+    fn timed_out_reply_triggers_block() {
+        assert!(should_block(200, true), "超时应拉黑目标窗口");
+        assert!(should_block(1200, false), "耗时超过 SLOW_MS 照旧拉黑");
+        assert!(!should_block(10, false), "普通错误不应拉黑");
+    }
 
     /// 熔断：卡过的窗口在冷却期内被拒，冷却过后允许重试。
     #[test]

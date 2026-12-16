@@ -20,13 +20,13 @@ pub(super) const WINDOW_CLASS: PCWSTR = w!("airsnip.popmenu");
 /// 单位（未缩放）行高。
 pub(super) const ITEM_H: i32 = 28;
 /// 文字左右内边距。
-pub(super) const PAD_X: i32 = 14;
+pub(super) const PAD_X: i32 = 22;
 /// 分隔线占位高度。
 pub(super) const SEP_H: i32 = 9;
 /// 内容圆角。
 pub(super) const CORNER: f32 = 8.0;
 /// 菜单最小宽度。
-const MIN_W: i32 = 136;
+const MIN_W: i32 = 152;
 
 /// 菜单项。
 pub struct Item {
@@ -121,15 +121,18 @@ fn popup_inner(
     let h = y + pad_y;
 
     let (ax, ay) = anchor.unwrap_or((0, 0));
-    let sw = unsafe { GetSystemMetrics(SM_CXSCREEN) };
-    let sh = unsafe { GetSystemMetrics(SM_CYSCREEN) };
+    // 多屏：用锚点/光标所在显示器的工作区，而不是主屏尺寸（否则副屏菜单被夹回主屏）
+    let work = crate::app::work_area_at(ax, ay);
     let (x, ypos) = if above_cursor {
         (
-            (ax - w + 8).clamp(0, (sw - w).max(0)),
-            (ay - h + 8).clamp(0, (sh - h).max(0)),
+            (ax - w + 8).clamp(work.left, (work.right - w).max(work.left)),
+            (ay - h + 8).clamp(work.top, (work.bottom - h).max(work.top)),
         )
     } else {
-        (ax.clamp(4, (sw - w - 4).max(4)), ay.clamp(4, (sh - h - 4).max(4)))
+        (
+            ax.clamp(work.left + 4, (work.right - w - 4).max(work.left + 4)),
+            ay.clamp(work.top + 4, (work.bottom - h - 4).max(work.top + 4)),
+        )
     };
 
     let hwnd = match wnd::create_window(owner, x, ypos, w, h) {

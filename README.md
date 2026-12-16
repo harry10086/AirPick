@@ -17,7 +17,12 @@
 </div>
 
 ---
+![AirPick_fast](https://github.mianao.info/https://raw.githubusercontent.com/harry10086/picx-images-hosting/master/airpick/AirPick_fast.webp)
 
+---
+![AirPick](https://github.mianao.info/https://raw.githubusercontent.com/harry10086/picx-images-hosting/master/airpick/AirPick.webp)
+
+---
 ## 核心特性
 
 - **极致轻量，纯 CPU 渲染**：不依赖 Electron、WebView2、.NET 或独立显卡，绿色单文件即开即用，迷你主机 / 核显 / 虚拟机 / 远程桌面均流畅运行。
@@ -45,7 +50,8 @@
 
 | 快捷键 | 作用 |
 | :--- | :--- |
-| `F1` | 开始截屏（支持设置中自定义） |
+| `F1` | 截屏后快捷编辑 |
+| `F2` | 截屏后图片进入编辑器 |
 | `F3` | 剪贴板图片贴图到屏幕 / 选区内直接贴图 |
 | `E` | 将当前截屏选区（含贴图编辑）送入独立图形编辑器 |
 | `Enter` / `Ctrl+C` | 复制并完成 |

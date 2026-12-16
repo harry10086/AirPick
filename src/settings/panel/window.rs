@@ -65,8 +65,12 @@ pub(super) fn create_window(hinstance: HINSTANCE, panel: &mut Panel) -> Result<H
         };
         let _ = AdjustWindowRectEx(&mut rect, STYLE, false, WINDOW_EX_STYLE(0));
         let (sw, sh) = (rect.right - rect.left, rect.bottom - rect.top);
-        let cx = (GetSystemMetrics(SM_CXSCREEN) - sw) / 2;
-        let cy = (GetSystemMetrics(SM_CYSCREEN) - sh) / 2;
+        // 居中到光标所在显示器：托盘在副屏点开时，设置窗口也出现在副屏
+        let mut cursor = windows::Win32::Foundation::POINT::default();
+        let _ = GetCursorPos(&mut cursor);
+        let work = crate::app::work_area_at(cursor.x, cursor.y);
+        let cx = work.left + ((work.right - work.left) - sw) / 2;
+        let cy = work.top + ((work.bottom - work.top) - sh) / 2;
 
         let title: Vec<u16> = K::WindowTitle.text().encode_utf16().chain([0]).collect();
         let hwnd = CreateWindowExW(
@@ -179,11 +183,10 @@ impl Panel {
             let (outer_w, outer_h) = (w + nc_w, ch + nc_h);
             let nx = wr.left + ((cr.right - cr.left) - w) / 2;
             let ny = wr.top + ((cr.bottom - cr.top) - ch) / 2;
-            // 缩放变大后窗口可能超出屏幕：夹回屏幕内（放不下时贴左上角）
-            let sw = GetSystemMetrics(SM_CXSCREEN);
-            let sh = GetSystemMetrics(SM_CYSCREEN);
-            let nx = nx.clamp(0, (sw - outer_w).max(0));
-            let ny = ny.clamp(0, (sh - outer_h).max(0));
+            // 缩放变大后窗口可能超出屏幕：夹回本窗口所在显示器的工作区（放不下时贴左上角）
+            let work = crate::app::work_area_at(nx + outer_w / 2, ny + outer_h / 2);
+            let nx = nx.clamp(work.left, (work.right - outer_w).max(work.left));
+            let ny = ny.clamp(work.top, (work.bottom - outer_h).max(work.top));
             let _ = SetWindowPos(hwnd, None, nx, ny, outer_w, outer_h, SWP_NOZORDER);
         }
     }

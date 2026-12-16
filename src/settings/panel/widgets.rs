@@ -30,6 +30,8 @@ pub(super) fn draw_toggle(pixmap: &mut Pixmap, panel: &Panel, row: &Row) {
         RowId::WindowSnap => panel.config.window_snap,
         // 控件级捕捉（ADR 0039）：开 = 在整窗上再下钻到 UIA 子控件
         RowId::ControlSnap => panel.config.control_snap,
+        // 屏幕吸色与放大镜（issue #281）
+        RowId::ColorPicker => panel.config.color_picker,
         // 快速保存的两个开关（OUT-2 / ADR 0041）
         RowId::SaveNotify => panel.config.quick_save.notify,
         RowId::SaveCopy => panel.config.quick_save.also_copy,

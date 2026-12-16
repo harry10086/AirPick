@@ -25,10 +25,12 @@ mod ime;
 mod init;
 mod interaction;
 mod linemenu;
+mod monitors;
 mod number_edit;
 mod objedit;
 mod opts;
 mod pick;
+pub(crate) mod picker;
 mod pin_edit;
 mod quicksave;
 mod quickselect;
@@ -138,6 +140,10 @@ pub struct Overlay {
     cancel_hint: Option<cancel_hint::CancelHint>,
     /// 贴图键（覆盖层内按下贴选区，默认 F3；设置面板可改，ADR 0019）。
     pin_key: u32,
+    /// 屏幕吸色（issue #255 / ADR 0055）：移动态下在光标旁显示准心处的色值。
+    picker: picker::Picker,
+    /// 取色器是否启用（issue #281）：关掉后移动态不显示浮层。
+    color_picker: bool,
     /// 水印状态（EDT-23）：**不跨截图记忆**，每次都是初始值（见 `water::WaterState::default`）。
     water: water::WaterState,
     /// 保存偏好（OUT-2）：文件名模板、上次格式与上次目录。
@@ -204,6 +210,8 @@ pub struct Overlay {
     text_edit: Option<TextEdit>,
     /// 当前工具栏布局（选区存在时才有）。
     bar: Option<toolbar::Toolbar>,
+    /// 最近一次工具栏的高度（issue #254）：拖拽期间工具栏不画，尺寸提示仍按它避让，松手后位置不跳。
+    bar_h: i32,
     /// 悬浮提示状态（EDT-10）：悬停目标、延迟定时器与已弹气泡。
     tip: toolbar::tip::Tip,
     pub hwnd: HWND,

@@ -90,6 +90,8 @@ impl Overlay {
             let _ = KillTimer(Some(self.hwnd), super::toast::TIMER_ID);
             // 候选过渡（ADR 0039）：`snap` 已重建，定时器一并停（否则会空跑一帧）
             let _ = KillTimer(Some(self.hwnd), super::snap::ANIM_TIMER_ID);
+            // 空结果补查（issue #269）：`snap` 已重建，待命的那一次不要再跑
+            let _ = KillTimer(Some(self.hwnd), super::snap::RETRY_TIMER_ID);
             // 水印字号的低分辨率预览（EDT-23）停了，但分辨率必须恢复全质量
             let _ = KillTimer(Some(self.hwnd), super::water_preview::TIMER_ID);
         }

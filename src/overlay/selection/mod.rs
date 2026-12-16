@@ -7,7 +7,7 @@ mod dirty;
 mod draw;
 mod overlays;
 
-use super::geometry::{SelRect, expand_rect, intersect_rect, same_rect, text_rect, union_rect};
+use super::geometry::{SelRect, expand_rect, intersect_rect, same_rect, text_rect_in, union_rect};
 use super::objedit;
 use super::pick::draw_curve_handles;
 use super::surface::{blit_region, draw_info_text, restore_region};
@@ -33,6 +33,65 @@ impl super::Overlay {
             second: self.second_row(),
             show_output: !self.locked_selection,
             show_move: true,
+            // issue #254：框选 / 拖手柄 / 平移选区期间工具栏先让位，松手再出现
+            hidden: self.drag.is_some(),
+        }
+    }
+
+    /// 装入新工具栏并记住它的高度（issue #254）：拖拽期间 `bar` 为 `None`，
+    /// 尺寸提示仍要按「工具栏在时的高度」避让，否则拖拽一开始那行「宽 × 高」就会跳一下。
+    pub(super) fn set_bar(&mut self, bar: Option<toolbar::Toolbar>) {
+        if let Some(b) = &bar {
+            self.bar_h = b.rect.h;
+        }
+        self.bar = bar;
+    }
+
+    /// 尺寸提示的避让高度（PRD 6.3 / issue #254）：工具栏在时就是它的高度；
+    /// 拖拽隐藏期间沿用上一次的高度；平时没有工具栏就是 0。
+    pub(super) fn reserved_bar_h(&self) -> i32 {
+        match &self.bar {
+            Some(b) => b.rect.h,
+            None if self.drag.is_some() => self.bar_h,
+            None => 0,
+        }
+    }
+
+    /// 拖拽开始 / 结束时重算工具栏（issue #254）：拖拽中整条不画，松手立刻回来。
+    pub(super) fn sync_toolbar_visibility(&mut self) {
+        // issue #255 / ADR 0055：拖拽期间取色浮层也要收起来
+        self.sync_picker_visibility();
+        let Some(sel) = self.selection else {
+            return;
+        };
+        let before = self.bar.as_ref().map(|b| b.rect);
+        let (vw, vh) = (self.display.width() as i32, self.display.height() as i32);
+        let suppress_bar =
+            self.auto_open_studio && !self.locked_selection && self.phase == super::interaction::Phase::Selecting;
+        let limit = (!self.locked_selection)
+            .then(|| super::monitors::work_area_for(sel))
+            .flatten();
+        let new = if suppress_bar {
+            None
+        } else {
+            toolbar::layout_in(sel, vw, vh, &self.toolbar_shown(), self.ui, limit)
+        };
+        let after = new.as_ref().map(|b| b.rect);
+        self.set_bar(new);
+        if before == after {
+            return;
+        }
+        let old_tip = self.reset_tip().map(|r| expand_rect(r, 2));
+        let dirty = union_rect(
+            union_rect(before.map(|r| expand_rect(r, 2)), after.map(|r| expand_rect(r, 2))),
+            old_tip,
+        );
+        let dirty = union_rect(
+            dirty,
+            Some(text_rect_in(sel, vw, vh, self.reserved_bar_h(), self.ui, limit)),
+        );
+        if let Some(d) = dirty {
+            self.repaint(d);
         }
     }
 
@@ -55,21 +114,28 @@ impl super::Overlay {
         self.badge_menu = None;
         let suppress_bar =
             self.auto_open_studio && !self.locked_selection && self.phase == super::interaction::Phase::Selecting;
-        self.bar = if suppress_bar {
+        let new_limit = new
+            .filter(|_| !self.locked_selection)
+            .and_then(super::monitors::work_area_for);
+        let old_limit = old
+            .filter(|_| !self.locked_selection)
+            .and_then(super::monitors::work_area_for);
+        let new_bar = if suppress_bar {
             None
         } else {
-            new.and_then(|s| toolbar::layout_ex(s, vw, vh, &self.toolbar_shown(), self.ui))
+            new.and_then(|s| toolbar::layout_in(s, vw, vh, &self.toolbar_shown(), self.ui, new_limit))
         };
+        self.set_bar(new_bar);
         let new_chrome = self.chrome_rect();
 
         let mut dirty: Option<SelRect> = None;
-        let bar_h = self.bar.as_ref().map(|b| b.rect.h).unwrap_or(0);
+        let bar_h = self.reserved_bar_h();
         let pad = self.dirty_pad();
         for r in [
             old.map(|o| expand_rect(o, pad)),
             new.map(|n| expand_rect(n, pad)),
-            old.map(|o| text_rect(o, vw, vh, bar_h, self.ui)),
-            new.map(|n| text_rect(n, vw, vh, bar_h, self.ui)),
+            old.map(|o| text_rect_in(o, vw, vh, bar_h, self.ui, old_limit)),
+            new.map(|n| text_rect_in(n, vw, vh, bar_h, self.ui, new_limit)),
             old_chrome.map(|b| expand_rect(b, 2)),
             new_chrome.map(|b| expand_rect(b, 2)),
             old_tip,
@@ -247,9 +313,11 @@ impl super::Overlay {
         if let Some(sel) = self.selection
             && !self.locked_selection
         {
-            let bar_h = self.bar.as_ref().map(|b| b.rect.h).unwrap_or(0);
-            if intersect_rect(text_rect(sel, w, h, bar_h, self.ui), region).is_some() {
-                draw_info_text(&mut self.display, text_rect(sel, w, h, bar_h, self.ui), sel, self.ui);
+            let bar_h = self.reserved_bar_h();
+            let limit = super::monitors::work_area_for(sel);
+            let tr = text_rect_in(sel, w, h, bar_h, self.ui, limit);
+            if intersect_rect(tr, region).is_some() {
+                draw_info_text(&mut self.display, tr, sel, self.ui);
             }
         } else if let Some(cand) = self.snap.candidate {
             // 候选没有工具栏，避让高度按 0 算；尺寸提示夹回屏内（贴底候选也不丢，ADR 0037）

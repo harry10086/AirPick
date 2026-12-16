@@ -240,6 +240,11 @@ pub struct Config {
     /// 截图包含鼠标光标（默认关）。
     #[serde(default)]
     pub capture_cursor: bool,
+    /// 屏幕吸色与放大镜（issue #255 / ADR 0055，默认开）。
+    pub color_picker: bool,
+    /// 取色器的色值格式（issue #255）：跨截图记忆，缺省为 HEX。
+    #[serde(default)]
+    pub picker_format: crate::overlay::picker::Format,
     /// 有未保存标注时取消截图先弹确认框（OUT-3 / ADR 0027，默认开）；关闭后直接退出（issue #120）。
     pub confirm_cancel: bool,
     /// 工具栏可见性（EDT-16，issue #143）：纯视觉偏好，只存隐藏集合、默认全可见。
@@ -278,6 +283,8 @@ impl Default for Config {
             ocr: crate::ocr::OcrConfig::default(),
             window_snap: true,
             control_snap: true,
+            color_picker: true,
+            picker_format: crate::overlay::picker::Format::Hex,
             pin_border: true,
             ui_scale: UiScale::Auto,
             swatch_colors: crate::editor::DEFAULT_COLORS,

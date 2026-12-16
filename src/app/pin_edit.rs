@@ -43,6 +43,7 @@ impl App {
                 show_output: false,
                 // 贴图编辑模式同样保留「移动元素」按钮，方便挪动已画标注
                 show_move: true,
+                hidden: false,
             },
             ui,
         );
@@ -113,10 +114,12 @@ impl App {
             // 贴图编辑模式选区锁定（ADR 0028），吸附天然不生效；照配置传即可
             window_snap: self.config.window_snap,
             control_snap: self.config.control_snap,
+            color_picker: self.config.color_picker,
             colors: self.config.swatch_colors,
             color_index: self.config.color_index,
             line_style: self.config.line_style,
             badge_mark: self.config.badge_mark,
+            picker_format: self.config.picker_format,
             save: crate::settings::SavePrefs {
                 name_style: self.config.name_style,
                 // 贴图「另存为」也用同一份模板预填文件名（OUT-2 / ADR 0041）

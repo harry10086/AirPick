@@ -47,6 +47,8 @@ pub(in crate::i18n) fn overlay(k: crate::i18n::OverlayKey) -> &'static str {
         TextCopyFailed => "複製失敗，請重試",
         TextPasteEmpty => "剪貼簿裡沒有文字",
         TextPasteTruncated => "已貼上（截斷至 {n} 字）",
+        PickerHintFormat => "Shift: 切換格式",
+        PickerHintCopy => "C: 複製",
 
         WaterText => "文字",
         WaterImage => "圖片",

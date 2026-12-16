@@ -10,6 +10,36 @@ mod draft_water;
 mod mouse;
 
 use super::geometry::SelRect;
+use super::pick::Handle;
+
+/// 选区八向缩放（CAP-2）：拖哪个手柄就动哪几条边，对边 / 对角固定不动。
+/// 角手柄必须同时改两个轴（issue #257）。
+/// `Handle::Move` 不归这里管，原样返回。
+pub(super) fn resize_selection(orig: SelRect, handle: Handle, x: i32, y: i32) -> SelRect {
+    let (x0, y0) = (orig.x, orig.y);
+    let (x1, y1) = (orig.x + orig.w, orig.y + orig.h);
+    match handle {
+        Handle::N => SelRect::normalized(x0, y, x1, y1),
+        Handle::S => SelRect {
+            x: x0,
+            y: y0,
+            w: orig.w,
+            h: (y - y0).max(1),
+        },
+        Handle::W => SelRect::normalized(x, y0, x1, y1),
+        Handle::E => SelRect {
+            x: x0,
+            y: y0,
+            w: (x - x0).max(1),
+            h: orig.h,
+        },
+        Handle::NE => SelRect::normalized(x0, y, x, y1),
+        Handle::NW => SelRect::normalized(x, y, x1, y1),
+        Handle::SE => SelRect::normalized(x0, y0, x.max(x0 + 1), y.max(y0 + 1)),
+        Handle::SW => SelRect::normalized(x, y0, x1, y),
+        Handle::Move => orig,
+    }
+}
 
 /// 「拖了下」的判据（像素）：对象内部按下后位移超过它就转成绘制（ADR 0023 §3）。
 /// 与 `pick::is_degenerate` 的 2px 呼应——小于它的草稿本来就会被丢弃。
@@ -101,7 +131,89 @@ impl super::Overlay {
 
 #[cfg(test)]
 mod tests {
-    use super::{CLICK_SLOP, beyond_slop};
+    use super::{CLICK_SLOP, Handle, SelRect, beyond_slop, resize_selection};
+
+    #[test]
+    fn resize_selection_moves_both_axes_on_corners() {
+        let orig = SelRect {
+            x: 100,
+            y: 100,
+            w: 200,
+            h: 100,
+        };
+        assert_eq!(
+            resize_selection(orig, Handle::NE, 400, 40),
+            SelRect {
+                x: 100,
+                y: 40,
+                w: 300,
+                h: 160
+            }
+        );
+        assert_eq!(
+            resize_selection(orig, Handle::SW, 50, 260),
+            SelRect {
+                x: 50,
+                y: 100,
+                w: 250,
+                h: 160
+            }
+        );
+        assert_eq!(
+            resize_selection(orig, Handle::NW, 60, 80),
+            SelRect {
+                x: 60,
+                y: 80,
+                w: 240,
+                h: 120
+            }
+        );
+        assert_eq!(
+            resize_selection(orig, Handle::SE, 400, 300),
+            SelRect {
+                x: 100,
+                y: 100,
+                w: 300,
+                h: 200
+            }
+        );
+        assert_eq!(
+            resize_selection(orig, Handle::N, 999, 60),
+            SelRect {
+                x: 100,
+                y: 60,
+                w: 200,
+                h: 140
+            }
+        );
+        assert_eq!(
+            resize_selection(orig, Handle::S, 999, 300),
+            SelRect {
+                x: 100,
+                y: 100,
+                w: 200,
+                h: 200
+            }
+        );
+        assert_eq!(
+            resize_selection(orig, Handle::W, 40, 999),
+            SelRect {
+                x: 40,
+                y: 100,
+                w: 260,
+                h: 100
+            }
+        );
+        assert_eq!(
+            resize_selection(orig, Handle::E, 400, 999),
+            SelRect {
+                x: 100,
+                y: 100,
+                w: 300,
+                h: 100
+            }
+        );
+    }
 
     /// 阈值边界（ADR 0023 §3 / CAP-6）：恰好等于 `CLICK_SLOP` 仍算「没拖」，
     /// 多一像素才转为拖动。两个判定点（转绘制 / 退回自由框选）都靠它，边界写反会把单击吞掉。

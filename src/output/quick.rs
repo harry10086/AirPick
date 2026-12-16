@@ -350,7 +350,7 @@ mod tests {
         assert_eq!(file_stem(r"D:\shots\airsnip_$yyyy$", &t()), "airsnip_2026");
         assert_eq!(file_stem(r"%USERPROFILE%\Pictures\airsnip\$ts$", &t()), "1763000000123");
         let fallback = file_stem(r"D:\shots\", &t());
-        assert!(fallback.starts_with("airsnip-"), "空文件名应回退旧模板：{fallback}");
+        assert!(fallback.starts_with("AirPick-"), "空文件名应回退旧模板：{fallback}");
     }
 
     /// 预览目录：正常路径取父目录；裸文件名退到当前目录（不 panic）。

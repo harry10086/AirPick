@@ -59,9 +59,15 @@ const REQUERY_STEP: i32 = 24;
 /// 上一次查询什么都没拿到（该程序不暴露子元素，比如自绘界面 / UWP 宿主）时，
 /// 要用大得多的步长才重试，否则鼠标每挪一点就白查一次。
 const REQUERY_STEP_EMPTY: i32 = 120;
+/// 空结果时主动补查的次数上限（issue #269 / ADR 0056）。
+pub(super) const EMPTY_RETRY: u8 = 2;
+/// 补查的延迟（毫秒）。
+pub(super) const RETRY_DELAY_MS: u32 = 120;
 
 /// 候选框过渡定时器 id（实现在 `anim`，这里转发一份供 `wndproc` 与 `recapture` 用）。
 pub(super) const ANIM_TIMER_ID: usize = anim::TIMER_ID;
+/// 空结果补查用的一次性定时器 id（见 `EMPTY_RETRY`）。
+pub(super) const RETRY_TIMER_ID: usize = 9;
 
 /// 吸附状态（CAP-6 / ADR 0037 / ADR 0039）。
 #[derive(Default)]
@@ -77,7 +83,9 @@ pub(super) struct Snap {
     /// 控件层级（由深到浅，已裁到窗口内）；空 = 没有更细的信息。
     levels: levels::Levels,
     /// 上次发起控件级查询时的光标位置（覆盖层坐标）。
-    last_query: Option<(i32, i32)>,
+    pub(super) last_query: Option<(i32, i32)>,
+    /// 当前窗口已经用掉几次「空结果补查」（`EMPTY_RETRY` 为上限，换窗口清零）。
+    pub(super) empty_retries: u8,
     /// 正在做的大小过渡（`None` = 静止）。
     anim: Option<anim::Anim>,
     /// 自动识别出的候选圆角半径（物理像素，0 = 直角）。
@@ -105,6 +113,7 @@ impl Snap {
         self.window = Some(rect);
         self.levels.clear();
         self.last_query = None;
+        self.empty_retries = 0;
         self.candidate = Some(rect);
     }
 
@@ -125,7 +134,7 @@ impl Snap {
     /// - 光标离开候选（跨到另一个控件）→ 立即重查；
     /// - 光标在候选内但已走 `REQUERY_STEP` 以上 → 也重查（否则在大元素里永远细化不下去）。
     pub(super) fn needs_query(&self, x: i32, y: i32) -> bool {
-        let step = if self.levels.is_empty() {
+        let step = if self.exhausted_empty() {
             REQUERY_STEP_EMPTY
         } else {
             REQUERY_STEP
@@ -143,6 +152,22 @@ impl Snap {
     /// 记下这次查询的光标位置。
     pub(super) fn mark_queried(&mut self, x: i32, y: i32) {
         self.last_query = Some((x, y));
+    }
+
+    fn exhausted_empty(&self) -> bool {
+        self.levels.is_empty() && self.empty_retries >= EMPTY_RETRY
+    }
+
+    pub(super) fn can_retry(&self) -> bool {
+        self.levels.is_empty() && self.window.is_some() && self.empty_retries < EMPTY_RETRY
+    }
+
+    pub(super) fn take_retry(&mut self) {
+        self.empty_retries = self.empty_retries.saturating_add(1);
+    }
+
+    pub(super) fn reset_retries(&mut self) {
+        self.empty_retries = 0;
     }
 
     /// 直接换显示矩形（不做动画）。
@@ -193,6 +218,7 @@ impl Snap {
         self.prev_window = None;
         self.levels.clear();
         self.last_query = None;
+        self.empty_retries = 0;
         self.anim = None;
         self.corner = 0.0;
         (self.candidate.take(), self.window.take())
@@ -202,17 +228,23 @@ impl Snap {
 /// 候选的尺寸提示矩形：与选区用同一套避让（`text_rect`），再夹回屏幕内。
 /// 最大化窗口的候选贴着屏幕底边，不夹的话提示会画到屏幕外，等于没画。
 pub(super) fn candidate_text_rect(rect: SelRect, vw: i32, vh: i32, ui: Ui) -> SelRect {
-    let mut r = text_rect(rect, vw, vh, 0, ui);
-    // 上下各留 2px；屏太小放不下时宁可贴顶（不能给 `clamp` 传反了的上下界）
-    let lo = 2;
-    let hi = (vh - r.h - 2).max(lo);
+    let limit = super::monitors::work_area_for(rect);
+    let mut r = super::geometry::text_rect_in(rect, vw, vh, 0, ui, limit);
+    let bounds = limit.unwrap_or(SelRect {
+        x: 0,
+        y: 0,
+        w: vw,
+        h: vh,
+    });
+    let lo = bounds.y + 2;
+    let hi = (bounds.y + bounds.h - r.h - 2).max(lo);
     r.y = r.y.clamp(lo, hi);
     r
 }
 
 impl super::Overlay {
     /// 吸附是否生效：开关打开、没有选区（贴图编辑模式的选区从第一帧就锁定）、没在拖框。
-    fn snap_enabled(&self) -> bool {
+    pub(super) fn snap_enabled(&self) -> bool {
         self.window_snap && !self.locked_selection && self.selection.is_none() && self.drag.is_none()
     }
 
@@ -265,7 +297,7 @@ impl super::Overlay {
                 // 而在同一个控件内部移动不会刷请求。
                 if self.control_snap && present && !self.uia.busy() && self.snap.needs_query(x, y) {
                     self.snap.mark_queried(x, y);
-                    self.request_controls(hwnd, x + ox, y + oy, rect);
+                    let _ = self.request_controls(hwnd, x + ox, y + oy, rect);
                 }
             }
             None if present => self.drop_snap(),
@@ -348,12 +380,16 @@ mod tests {
         s.mark_queried(10, 10);
         assert!(s.needs_query(40, 10), "走远应重查");
 
-        // 什么都没有的窗口（levels 空）：小范围移动不该白查
+        // 什么都没有的窗口（levels 空）：前 EMPTY_RETRY 次仍按小步长补查，补够后退回大步长
         let mut e = Snap::default();
         e.set_window(9, window);
         assert!(e.needs_query(10, 10), "刚换上窗口应补查一次");
         e.mark_queried(10, 10);
-        assert!(!e.needs_query(40, 10), "0 层的窗口小移动不应重查");
+        assert!(e.needs_query(40, 10), "空结果尚未补够时小移动也要重查（issue #269）");
+        while e.can_retry() {
+            e.take_retry();
+        }
+        assert!(!e.needs_query(40, 10), "补够后小移动不应再重查，要退到 120px 步长");
         assert!(e.needs_query(200, 10), "走很远才再试一次");
 
         // 换窗口 → 重新可查

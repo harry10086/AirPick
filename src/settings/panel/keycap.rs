@@ -52,7 +52,14 @@ pub(super) fn draw(pixmap: &mut Pixmap, panel: &Panel, row: &Row, hovered: bool)
     rounded_rect(pixmap, kb, (6.0 * s) as f32, fill, Some(border));
 
     let text = keycap_text(panel, row.id);
-    let size = 16.0 * s;
+    let max_w = (kb.w as f32 - 10.0 * s).max(20.0);
+    let mut size = 14.0 * s;
+    let (mut w, _) = dwrite::measure(&text, &dwrite::FontSpec::new(size));
+    // 三键/四键组合（如 Ctrl+Shift+Alt+F12）超出键帽内宽时自动等比缩小字号，保证完整居中不溢出
+    if w > max_w {
+        size = (size * (max_w / w)).max(9.5 * s);
+        (w, _) = dwrite::measure(&text, &dwrite::FontSpec::new(size));
+    }
     let color = if capturing {
         p.accent
     } else if bound {
@@ -60,8 +67,7 @@ pub(super) fn draw(pixmap: &mut Pixmap, panel: &Panel, row: &Row, hovered: bool)
     } else {
         p.text_dim
     };
-    let (w, _) = dwrite::measure(&text, &dwrite::FontSpec::new(size));
-    // 文字水平居中于键帽（减去按钮后的可用区）
+    // 文字水平居中于键帽
     let x = kb.x as f32 + (kb.w as f32 - w) / 2.0;
     let y = kb.y as f32 + (kb.h as f32 - size * 1.2) / 2.0;
     draw_text(pixmap, x, y, &text, size, color);

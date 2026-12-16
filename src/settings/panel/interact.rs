@@ -228,6 +228,12 @@ impl Panel {
                 self.config.control_snap = !self.config.control_snap;
                 self.config_dirty = true;
             }
+            // 屏幕吸色与放大镜（issue #281）
+            RowId::ColorPicker => {
+                self.end_capture();
+                self.config.color_picker = !self.config.color_picker;
+                self.config_dirty = true;
+            }
             RowId::OcrApiConfig => {
                 self.end_capture();
                 if let Some(next) = crate::ocr::open_api_config(self.hwnd, self.scale) {

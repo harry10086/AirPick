@@ -19,7 +19,7 @@ pub use scale::*;
 /// 窗口内容总宽（紧凑桌面窗口）。
 pub const W: i32 = 700;
 /// 窗口内容总高：固定值，避免切换分类时窗口上下跳动。
-pub const H: i32 = 516;
+pub const H: i32 = 548;
 /// 关于页底部提示条保留常量（当前已隐藏）。
 pub const FOOTER_H: i32 = 0;
 /// 左侧导航栏宽。
@@ -52,8 +52,8 @@ pub const CLEAR_BTN: i32 = 26;
 pub const CLEAR_GAP: i32 = 6;
 /// 快捷键单元格高度。
 pub const KEY_ROW_H: i32 = 38;
-/// 键帽框宽度：能装下 `Shift+F1` 与「按下新键…」即可（右侧固定宽，标签区才稳定）。
-pub const KEYCAP_W: i32 = 96;
+/// 键帽框宽度：预留足够空间容纳三键/四键组合（如 `Ctrl+Shift+Alt+F12`）。
+pub const KEYCAP_W: i32 = 132;
 /// 键帽框高度（与清除按钮同高，视觉上齐平）。
 pub const KEYCAP_H: i32 = 26;
 /// 路径模板输入框的高度（OUT-2 / ADR 0041）：比行矮，留出上下呼吸空间。
@@ -95,6 +95,14 @@ impl Section {
             Section::Save => K::NavSave.text(),
             Section::Appearance => K::NavAppearance.text(),
             Section::About => K::NavAbout.text(),
+        }
+    }
+
+    /// 右侧内容区顶部标题：工具栏页写明「快捷截图工具栏」，其余与导航名一致。
+    pub fn header_title(self) -> &'static str {
+        match self {
+            Section::Toolbar => K::ToolbarPageTitle.text(),
+            _ => self.title(),
         }
     }
 }
@@ -170,6 +178,8 @@ pub enum RowId {
     WindowSnap,
     /// 控件级捕捉（CAP-6 二级 / ADR 0039）：在整窗吸附上再下钻到 UIA 子控件。
     ControlSnap,
+    /// 屏幕吸色与放大镜（issue #255 / #281）。
+    ColorPicker,
     /// 打开日志文件夹（SYS-9 / ADR 0046）：长截图日志常开，用户只需把文件取出来；
     /// 按钮行为复用 `output::quick::open_folder`。
     /// 打开日志文件夹。
@@ -530,6 +540,7 @@ mod tests {
                     RowId::CaptureCursor,
                     RowId::WindowSnap,
                     RowId::ControlSnap,
+                    RowId::ColorPicker,
                     RowId::OcrApiConfig,
                     RowId::OpenLogFolder,
                 ],

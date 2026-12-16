@@ -60,6 +60,8 @@ impl super::super::Overlay {
                     py: y,
                 });
                 self.phase = Phase::Adjusting;
+                // issue #254：拖手柄期间工具栏让位（按下就隐藏，不等第一帧移动）
+                self.sync_toolbar_visibility();
             }
             // 平移整个选区：按住空格拖（CAP-2），或移动态下直接拖选区内空白（ADR 0036）。
             // `down_started_draw` 也在这里置位：双击空白的动作（复制 / 贴图）靠它区分
@@ -73,6 +75,8 @@ impl super::super::Overlay {
                     py: y,
                 });
                 self.phase = Phase::Adjusting;
+                // issue #254：平移选区期间工具栏让位
+                self.sync_toolbar_visibility();
             }
             // 移动对象：无位移的松手退化为单击选中（不进撤销栈）
             PickTarget::ObjBody(i) => self.begin_obj_drag(i, ObjHandle::Move, x, y),
@@ -177,24 +181,8 @@ impl super::super::Overlay {
                         h: orig.h,
                     }
                 }
-                Handle::N => SelRect::normalized(orig.x, y, orig.x + orig.w, orig.y + orig.h),
-                Handle::S => SelRect {
-                    x: orig.x,
-                    y: orig.y,
-                    w: orig.w,
-                    h: (y - orig.y).max(1),
-                },
-                Handle::W => SelRect::normalized(x, orig.y, orig.x + orig.w, orig.y + orig.h),
-                Handle::E => SelRect {
-                    x: orig.x,
-                    y: orig.y,
-                    w: (x - orig.x).max(1),
-                    h: orig.h,
-                },
-                Handle::NE => SelRect::normalized(orig.x, y, orig.x + orig.w, orig.y + orig.h),
-                Handle::NW => SelRect::normalized(x, y, orig.x + orig.w, orig.y + orig.h),
-                Handle::SE => SelRect::normalized(orig.x, orig.y, x.max(orig.x + 1), y.max(orig.y + 1)),
-                Handle::SW => SelRect::normalized(x, orig.y, orig.x + orig.w, orig.y + orig.h),
+                // 八向缩放：纯几何换算见 `interaction::resize_selection`（issue #257：角手柄两轴一起动）
+                h => super::resize_selection(orig, h, x, y),
             }
         };
         // ADR 0036：平移选区时标注跟着一起走（缩放 / 拖动框角不跟随）。
@@ -280,7 +268,13 @@ impl super::super::Overlay {
             self.on_studio();
             return;
         }
+        // issue #254：松手要把工具栏收回来。选区矩形常常与拖拽中最后一帧相同，
+        // `set_selection` 会因 `same_rect` 早退，所以这一路必须显式重算一次。
+        let unchanged = crate::overlay::geometry::same_rect(self.selection, new);
         self.set_selection(new);
+        if unchanged {
+            self.sync_toolbar_visibility();
+        }
         if was_selecting && new.is_some() && !self.locked_selection {
             self.auto_copy_selection();
         }
