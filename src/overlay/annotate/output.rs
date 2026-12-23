@@ -165,11 +165,11 @@ impl super::super::Overlay {
         }
     }
 
-    /// 长截图（M4，LNG-1）：记录屏幕坐标选区并关闭覆盖层，由 app 线程启动拼接。
+    /// 长截图（M4，LNG-1）：记录屏幕坐标选区与圆角半径并关闭覆盖层，由 app 线程启动拼接。
     pub(in crate::overlay) fn on_longshot(&mut self) {
         if let Some(sel) = self.selection {
             let (x, y) = to_screen(sel, self.capture.origin_x, self.capture.origin_y);
-            self.viewport = Some((x, y, sel.w as u32, sel.h as u32));
+            self.viewport = Some(((x, y, sel.w as u32, sel.h as u32), self.selection_corner));
             self.cancelled = false;
             unsafe {
                 let _ = PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));

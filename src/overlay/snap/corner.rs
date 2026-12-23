@@ -173,7 +173,7 @@ pub(in crate::overlay) fn detect_pixel_corner(original: &Pixmap, rect: SelRect) 
 }
 
 /// 将 `pixmap` 的四个角落按 `radius` 做抗锯齿透明裁切（仅遍历四角 `r×r` 像素）。
-pub(in crate::overlay) fn apply_round_mask(pixmap: &mut Pixmap, radius: f32) {
+pub(crate) fn apply_round_mask(pixmap: &mut Pixmap, radius: f32) {
     let (w, h) = (pixmap.width(), pixmap.height());
     let rect = (0.0, 0.0, w as f32, h as f32);
     let r = mask::clamp_radius(rect, radius.max(0.0));

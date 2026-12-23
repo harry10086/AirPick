@@ -9,7 +9,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use super::bar::Button;
 use super::present::{ctrl_down, redraw, win_from};
 use super::tip::{DELAY_MS as TIP_DELAY_MS, TIMER_ID as TIP_TIMER};
-use super::window::{HK_ENTER, HK_ESC, HK_SAVE, HK_UNDO, TIMER_ID, Win};
+use super::window::{HK_ENTER, HK_ESC, HK_SAVE, HK_STUDIO, HK_UNDO, TIMER_ID, Win};
 
 /// 鼠标移出窗口（`WM_MOUSELEAVE`，0x02A3）：windows crate 只在 `Win32::UI::Controls`
 /// 导出它，这里按 WinUser.h 的定义写死，不为一条消息多开一个 feature。
@@ -42,6 +42,12 @@ fn finish(win: &mut Win) {
     win.session.tick();
     win.session.finished = true;
     win.done = true;
+}
+
+/// 完成并送入图形编辑器继续裁剪/标注。
+fn open_in_studio(win: &mut Win) {
+    win.open_studio = true;
+    finish(win);
 }
 
 /// 另存为（LNG/OUT-2）：停下拼接 → 弹系统另存为对话框 → 记录路径。
@@ -132,6 +138,7 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARA
                 win.hide_tip();
                 match win.bar.hit(x, y) {
                     Some(Button::Undo) => win.session.undo(),
+                    Some(Button::Studio) => open_in_studio(win),
                     // 另存为对话框是模态的，期间 WM_TIMER 仍会进来：靠 `done` 避免提前关窗
                     Some(Button::SaveAs) => save_as(win, hwnd),
                     Some(Button::Done) => finish(win),
@@ -192,6 +199,7 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARA
             if let Some(win) = win_from(hwnd) {
                 match wparam.0 as u32 {
                     0x0D => finish(win),
+                    0x45 if !ctrl_down() => open_in_studio(win),
                     0x1B => {
                         win.session.cancelled = true;
                         win.done = true;
@@ -214,6 +222,7 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARA
             if let Some(win) = win_from(hwnd) {
                 match wparam.0 as i32 {
                     HK_ENTER => finish(win),
+                    HK_STUDIO => open_in_studio(win),
                     HK_ESC => {
                         win.session.cancelled = true;
                         win.done = true;

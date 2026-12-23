@@ -332,9 +332,6 @@ impl Studio {
             if let Some(t) = self.active_tab_mut() {
                 t.pan.0 += steps * 48.0 * scale;
             }
-        } else if self.context_row() != super::layout::ContextRow::None {
-            // 1:1 对齐 AirSnip：画布上滚动滚轮直接微调线宽/字号/模糊/马赛克/水印透明度
-            self.step_context_param(steps.signum());
         } else {
             let scale = self.scale;
             if let Some(t) = self.active_tab_mut() {

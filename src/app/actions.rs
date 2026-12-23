@@ -112,8 +112,32 @@ impl App {
                     let result = crate::overlay::run(screen, opts, hinstance, main_hwnd);
                     // M4：工具栏长截图按钮 / 长截图键返回视口选区，进入长截图拼接。
                     match result {
-                        crate::overlay::OverlayResult::Viewport((x, y, w, h)) => {
-                            crate::longshot::run(x, y, w, h, hinstance, max_height, palette, ui_scale, longshot_save);
+                        crate::overlay::OverlayResult::Viewport((x, y, w, h), corner) => {
+                            if let Some(pixmap) = crate::longshot::run(
+                                x,
+                                y,
+                                w,
+                                h,
+                                corner,
+                                hinstance,
+                                max_height,
+                                palette,
+                                ui_scale,
+                                longshot_save,
+                            ) {
+                                let title = crate::i18n::fill(
+                                    crate::i18n::StudioKey::CaptureTab.text(),
+                                    &[("n", &crate::output::timestamped_filename("png"))],
+                                );
+                                crate::studio::open_with_doc(
+                                    hinstance,
+                                    main_hwnd,
+                                    studio_opts,
+                                    pixmap,
+                                    Vec::new(),
+                                    title,
+                                );
+                            }
                         }
                         crate::overlay::OverlayResult::Studio(pixmap, objects) => {
                             let title = crate::i18n::fill(

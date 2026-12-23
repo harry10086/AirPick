@@ -35,23 +35,31 @@ fn main_owner() -> Option<windows::Win32::Foundation::HWND> {
 }
 
 /// 长截图主流程：创建执行窗口阻塞运行，完成后复制到剪贴板并保存。
+/// 若用户点击「在编辑器中打开」或按 `E`，则直接返回拼接好的 `Pixmap` 交给调用方打开 Studio。
 /// 保存目标：用户点过「另存为」则写到所选路径；否则自动存到默认目录（PNG）。
 /// 两种情况都会复制到剪贴板（OUT-1）。
+#[allow(clippy::too_many_arguments)]
 pub fn run(
     x: i32,
     y: i32,
     w: u32,
     h: u32,
+    corner: f32,
     hinstance: HINSTANCE,
     max_height: u32,
     palette: &'static crate::theme::Palette,
     ui_scale: crate::settings::UiScale,
     save: crate::settings::SavePrefs,
-) {
-    let Some(outcome) = window::run(x, y, w, h, hinstance, max_height, palette, ui_scale, save) else {
-        return; // 取消或失败（窗口内已提示）
-    };
-    let window::Outcome { pixmap, save_as } = outcome;
+) -> Option<tiny_skia::Pixmap> {
+    let outcome = window::run(x, y, w, h, corner, hinstance, max_height, palette, ui_scale, save)?;
+    let window::Outcome {
+        pixmap,
+        save_as,
+        open_studio,
+    } = outcome;
+    if open_studio {
+        return Some(pixmap);
+    }
     // 输出：复制 + 保存（与普通截图 Enter / Ctrl+S 行为一致，OUT-1/OUT-2）
     // 错误文案与覆盖层共用（`OverlayKey::OutputCopyFailed` / `OutputSaveFailed`），
     // 同一件事不维护两份译文。
@@ -80,4 +88,5 @@ pub fn run(
             crate::app::message_box(main_owner(), &text, MB_OK | MB_ICONERROR);
         }
     });
+    None
 }

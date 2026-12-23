@@ -8,6 +8,7 @@ pub(in crate::i18n) fn longshot(k: crate::i18n::LongshotKey) -> &'static str {
         // 「Scroll the page · Press Enter to finish · Ctrl+S to save as…」（ADR 0047）。
         BarIdle => "Scroll \u{b7} Enter to finish \u{b7} Ctrl+S to save",
         BarTipUndo => "Undo",
+        BarTipStudio => "Open in Editor",
         BarTipSaveAs => "Save as",
         BarTipDone => "Done (copy & save)",
         BarTipCancel => "Cancel",

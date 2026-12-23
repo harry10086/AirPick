@@ -78,9 +78,11 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn new(x: i32, y: i32, w: u32, h: u32, max_height: u32) -> Result<Self, String> {
+    pub fn new(x: i32, y: i32, w: u32, h: u32, max_height: u32, corner: f32) -> Result<Self, String> {
         let source = ScreenSource::new(x, y, w, h)?;
-        Self::with_source(Box::new(source), w, h, max_height)
+        let mut s = Self::with_source(Box::new(source), w, h, max_height)?;
+        s.canvas = s.canvas.with_corner(corner);
+        Ok(s)
     }
 
     /// 用指定帧源构造（测试注入模拟页面）。
@@ -228,8 +230,8 @@ mod tests {
 
     #[test]
     fn session_rejects_zero_size() {
-        assert!(Session::new(0, 0, 0, 0, 30000).is_err());
-        assert!(Session::new(10, 20, 100, 200, 30000).is_ok());
+        assert!(Session::new(0, 0, 0, 0, 30000, 0.0).is_err());
+        assert!(Session::new(10, 20, 100, 200, 30000, 0.0).is_ok());
     }
 
     #[test]

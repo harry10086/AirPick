@@ -302,7 +302,15 @@ const MIN_STATIC_W: u32 = 8;
 /// （宽图片、表格），遮了会误删。
 ///
 /// `top` / `bottom` 为已确认的固定页眉/页脚高度，检测只在其间进行。
-pub fn static_columns(prev: &[u8], new: &[u8], w: u32, h: u32, top: u32, bottom: u32) -> Vec<(u32, u32, [u8; 4])> {
+pub fn static_columns(
+    prev: &[u8],
+    new: &[u8],
+    w: u32,
+    h: u32,
+    top: u32,
+    bottom: u32,
+    edge_pad: u32,
+) -> Vec<(u32, u32, [u8; 4])> {
     let stride = w as usize * 4;
     let y0 = top as usize;
     let y1 = h.saturating_sub(bottom) as usize;
@@ -359,14 +367,16 @@ pub fn static_columns(prev: &[u8], new: &[u8], w: u32, h: u32, top: u32, bottom:
     if masked * 2 > w {
         return Vec::new();
     }
+    // 跳过靠近圆角边缘的区间与色彩杂乱（渐变/阴影/滚动条）的列，避免用单色像素涂出丑陋竖条
     out.into_iter()
-        .map(|(a, b)| (a, b, run_color(new, w, y0, y1, a, b)))
+        .filter(|&(a, b)| a >= edge_pad && b <= w.saturating_sub(edge_pad))
+        .filter_map(|(a, b)| run_color(new, w, y0, y1, a, b).map(|c| (a, b, c)))
         .collect()
 }
 
-/// 该列区间的代表色（出现次数最多的颜色，最多跟踪 8 种）—— 用它填平，下面几屏才像
-/// 「侧栏还在、只是空了」；颜色太杂（图片 / 渐变侧栏）时借右侧相邻列的像素。
-fn run_color(data: &[u8], w: u32, y0: usize, y1: usize, a: u32, b: u32) -> [u8; 4] {
+/// 该列区间的代表色（出现次数最多的颜色，最多跟踪 8 种）——
+/// 颜色太杂（图片 / 渐变侧栏 / 阴影）时返回 `None` 跳过遮罩，不再用单个边缘像素涂满整条竖带。
+fn run_color(data: &[u8], w: u32, y0: usize, y1: usize, a: u32, b: u32) -> Option<[u8; 4]> {
     const TRACK: usize = 8;
     let stride = w as usize * 4;
     let mut colors = [[0u8; 4]; TRACK];
@@ -384,12 +394,12 @@ fn run_color(data: &[u8], w: u32, y0: usize, y1: usize, a: u32, b: u32) -> [u8; 
                     counts[n] = 1;
                     n += 1;
                 }
-                None => return neighbor_color(data, w, y0, a, b),
+                None => return None,
             }
         }
     }
     if n == 0 {
-        return neighbor_color(data, w, y0, a, b);
+        return None;
     }
     let mut best = 0;
     for i in 1..n {
@@ -397,16 +407,7 @@ fn run_color(data: &[u8], w: u32, y0: usize, y1: usize, a: u32, b: u32) -> [u8; 
             best = i;
         }
     }
-    colors[best]
-}
-
-fn neighbor_color(data: &[u8], w: u32, y: usize, a: u32, b: u32) -> [u8; 4] {
-    let x = if b < w { b } else { a.saturating_sub(1) };
-    let o = y * w as usize * 4 + x as usize * 4;
-    match data.get(o..o + 4) {
-        Some(px) => [px[0], px[1], px[2], px[3]],
-        None => [0, 0, 0, 255],
-    }
+    Some(colors[best])
 }
 
 /// 检测帧顶部 / 底部的「固定区域」高度（LNG-5 页眉 / 页脚）：
@@ -620,7 +621,7 @@ mod tests {
             }
             f
         };
-        let masks = static_columns(&frame(0), &frame(60), w, h, 0, 0);
+        let masks = static_columns(&frame(0), &frame(60), w, h, 0, 0, 0);
         assert_eq!(masks.len(), 1, "应只识别出一段粘滞列，实际 {masks:?}");
         assert_eq!((masks[0].0, masks[0].1), (2, 12), "只遮有文字的列");
     }
@@ -644,7 +645,7 @@ mod tests {
             f
         };
         assert!(
-            static_columns(&frame(0), &frame(60), w, h, 0, 0).is_empty(),
+            static_columns(&frame(0), &frame(60), w, h, 0, 0, 0).is_empty(),
             "纯色列不该被当成粘滞内容"
         );
     }
@@ -655,7 +656,10 @@ mod tests {
         let (w, h) = (64u32, 100u32);
         let page = make_page(w, 140);
         let f = viewport(&page, w, 0, h);
-        assert!(static_columns(&f, &f, w, h, 0, 0).is_empty(), "整帧没变时不应遮任何列");
+        assert!(
+            static_columns(&f, &f, w, h, 0, 0, 0).is_empty(),
+            "整帧没变时不应遮任何列"
+        );
     }
 
     #[test]

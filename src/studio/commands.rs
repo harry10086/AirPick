@@ -635,7 +635,7 @@ impl Studio {
         }
     }
 
-    /// 统一调节当前上下文工具参数（步进器按钮与画布滚轮共用）。
+    /// 统一调节当前上下文工具参数（步进器按钮 `−`/`+` 触发）。
     pub fn step_context_param(&mut self, dir: f32) {
         match self.context_row() {
             ContextRow::Text => {

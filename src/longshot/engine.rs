@@ -14,6 +14,9 @@ use super::stitch::{self, Params, Signs};
 
 /// 检测粘滞侧栏所需的最小滚动位移（像素）：位移太小时「静止列」与「滚动列」分不开。
 const MIN_MASK_SHIFT: u32 = 16;
+/// 中线/安全区切缝的最大回缩行数（像素）：将新旧帧的接缝往视口内部推开，
+/// 避免把上一帧最底/最顶的圆角残边、阴影或渐隐遮罩带进正文。
+const SEAM_TRIM_MAX: u32 = 24;
 
 /// 连续多少拍「画面在变却定位失败」就认定抓帧有问题（≈0.25s，与状态条一拍 60ms 对齐）。
 const FAIL_CHANGED_HINT: u32 = 4;
@@ -40,9 +43,14 @@ pub struct Canvas {
     /// 已确认的固定页眉（首帧顶部行，最终置于画布顶部）。
     header: Vec<u8>,
     header_h: u32,
-    /// 已确认的固定页脚（首帧底部行，最终置于画布底部）。
+    header_is_fixed: bool,
+    /// 已确认的固定页脚（首帧底部行，最终置于画布底部；若仅是圆角保护区则随向下滚动刷新）。
     footer: Vec<u8>,
     footer_h: u32,
+    footer_is_fixed: bool,
+    /// 视口圆角半径（物理像素，0 = 直角）及向上取整的边缘保护行数。
+    corner: f32,
+    corner_pad: u32,
     params: Params,
     max_height: u32,
     /// 连续无位移帧数（LNG-6：达到上限即到底）。
@@ -84,8 +92,12 @@ impl Canvas {
             mask_tries: 0,
             header: Vec::new(),
             header_h: 0,
+            header_is_fixed: false,
             footer: Vec::new(),
             footer_h: 0,
+            footer_is_fixed: false,
+            corner: 0.0,
+            corner_pad: 0,
             params,
             max_height,
             still_run: 0,
@@ -94,6 +106,15 @@ impl Canvas {
             segments: Vec::new(),
             pushes: 0,
         }
+    }
+
+    /// 配置圆角半径（物理像素）：拼接期间强制将顶/底 `ceil(corner)` 行排除在滚动区外，
+    /// 导出成品时对整张长图四个外角应用抗锯齿透明圆角蒙版。
+    pub fn with_corner(mut self, corner: f32) -> Self {
+        let r = if corner >= 0.5 { corner } else { 0.0 };
+        self.corner = r;
+        self.corner_pad = if r >= 0.5 { r.ceil() as u32 } else { 0 };
+        self
     }
 
     pub fn height(&self) -> u32 {
@@ -127,40 +148,50 @@ impl Canvas {
         self.push_inner(frame, h)
     }
 
-    /// 首次出现真实滚动时：先按「检测出的页眉/页脚」定位，成功才采纳；
-    /// 失败则退回不排除固定区域的定位。
+    /// 首次出现真实滚动时：先按「检测出的页眉/页脚（至少覆盖圆角保护区）」定位，成功才采纳；
+    /// 失败则退回仅排除圆角保护区的定位，确保圆角外背景像素永不进入中间滚动区。
     fn locate_first(&mut self, ns: &Signs, h: u32) -> stitch::Match {
         let p = self.params;
-        let (t, b) = stitch::fixed_regions(&self.prev_sigs, ns, h, &p);
         // 单边不超过 1/3 屏高：内容大面积同色时不至于把整屏吞成页眉。
         let cap = h / 3;
-        if (t > 0 || b > 0) && t <= cap && b <= cap && t + b < h {
-            let m = stitch::locate(&self.prev_sigs, ns, h, t, b, &p);
+        let min_pad = self.corner_pad.min(cap);
+        let (t, b) = stitch::fixed_regions(&self.prev_sigs, ns, h, &p);
+        let t_eff = t.max(min_pad).min(cap);
+        let b_eff = b.max(min_pad).min(cap);
+        let t_fixed = t >= p.min_fixed && t > min_pad;
+        let b_fixed = b >= p.min_fixed && b > min_pad;
+        if (t_eff > 0 || b_eff > 0) && t_eff + b_eff < h {
+            let m = stitch::locate(&self.prev_sigs, ns, h, t_eff, b_eff, &p);
             // 必须是真实位移才采纳；offset==0 多半是动画 / 同色区域导致的误检。
             if m.confident && m.offset != 0 {
-                self.adopt_fixed(t, b);
+                self.adopt_fixed(t_eff, b_eff, t_fixed, b_fixed);
                 self.fixed_done = true;
                 return m;
             }
         }
-        let m = stitch::locate(&self.prev_sigs, ns, h, 0, 0, &p);
+        let m = stitch::locate(&self.prev_sigs, ns, h, min_pad, min_pad, &p);
         if m.confident && m.offset != 0 {
+            if min_pad > 0 {
+                self.adopt_fixed(min_pad, min_pad, false, false);
+            }
             self.fixed_done = true;
         }
         m
     }
 
-    /// 把画布（此时只有首帧）顶部 `t` 行、底部 `b` 行划为页眉/页脚。
-    fn adopt_fixed(&mut self, t: u32, b: u32) {
+    /// 把画布（此时只有首帧）顶部 `t` 行、底部 `b` 行划为页眉/页脚（或圆角保护区）。
+    fn adopt_fixed(&mut self, t: u32, b: u32, t_fixed: bool, b_fixed: bool) {
         let stride = self.w as usize * 4;
         if t > 0 {
             self.header = self.prev[..t as usize * stride].to_vec();
             self.header_h = t;
+            self.header_is_fixed = t_fixed;
             self.rows.remove_top(t);
         }
         if b > 0 {
             self.footer = self.prev[self.prev.len() - b as usize * stride..].to_vec();
             self.footer_h = b;
+            self.footer_is_fixed = b_fixed;
             self.rows.remove_bottom(b);
         }
         self.content_rows = self.rows.height();
@@ -238,15 +269,49 @@ impl Canvas {
         }
         let prepend = m.offset < 0;
         // 粘滞侧栏（论坛的话题侧栏、时间轴、聊天窗左右栏）：真实滚过一大段后检测一次，
-        // 之后拼入的行把那几列用相邻背景填平，否则侧栏会随每一段重复一遍。
+        // 跳过圆角边缘区与色彩杂乱列，避免涂出竖向色带。
         if self.masks.is_empty() && self.mask_tries < 3 && m.offset.unsigned_abs() >= MIN_MASK_SHIFT {
             self.mask_tries += 1;
-            self.masks = stitch::static_columns(&self.prev, frame, self.w, h, self.header_h, self.footer_h);
+            self.masks = stitch::static_columns(
+                &self.prev,
+                frame,
+                self.w,
+                h,
+                self.header_h,
+                self.footer_h,
+                self.corner_pad,
+            );
         }
+        // 中线/安全区切缝：在重叠区内向视口内部回缩 `trim` 行，用新帧内部干净像素覆盖
+        // 上一帧最底/最顶边缘行（净增行数仍严格等于 `rows`）。
+        let content_h = h.saturating_sub(self.header_h + self.footer_h);
+        let overlap = content_h.saturating_sub(rows);
+        let trim = (overlap / 2).min(SEAM_TRIM_MAX).min(self.rows.height());
+        let stride = self.w as usize * 4;
         if prepend {
-            self.rows.prepend_masked(frame, m.start, m.end, &self.masks);
+            if trim > 0 {
+                self.rows.remove_top(trim);
+            }
+            self.rows.prepend_masked(frame, m.start, m.end + trim, &self.masks);
+            // 若顶部只是圆角保护区（非固定页眉），随向上滚动更新为最新帧顶部，保持衔接无缝
+            if self.header_h > 0 && !self.header_is_fixed {
+                let bytes = self.header_h as usize * stride;
+                if bytes <= frame.len() {
+                    self.header.copy_from_slice(&frame[..bytes]);
+                }
+            }
         } else {
-            self.rows.append_masked(frame, m.start, m.end, &self.masks);
+            if trim > 0 {
+                self.rows.remove_bottom(trim);
+            }
+            self.rows.append_masked(frame, m.start - trim, m.end, &self.masks);
+            // 若底部只是圆角保护区（非固定页脚），随向下滚动更新为最新帧底部，保持尾角内容连贯
+            if self.footer_h > 0 && !self.footer_is_fixed {
+                let bytes = self.footer_h as usize * stride;
+                if bytes <= frame.len() {
+                    self.footer.copy_from_slice(&frame[frame.len() - bytes..]);
+                }
+            }
         }
         self.content_rows = self.rows.height();
         self.segments.push((prepend, rows));
@@ -335,7 +400,12 @@ impl Canvas {
             ftr.append(&self.footer, 0, self.footer_h);
             out.append_buffer(&ftr);
         }
-        out.into_pixmap()
+        let mut pm = out.into_pixmap()?;
+        // 若选区带圆角，导出时对整张长图四个外角应用抗锯齿透明圆角蒙版，首尾与普通截图一致
+        if self.corner >= 0.5 {
+            crate::overlay::snap::apply_round_mask(&mut pm, self.corner);
+        }
+        Some(pm)
     }
 }
 
@@ -785,5 +855,101 @@ mod tests {
             Step::Appended { .. }
         ));
         assert!(!c2.suspect_transparency(), "成功拼入后应复位");
+    }
+
+    /// 圆角窗口多次向下滚动：
+    /// 1) 四个外角在每一帧里都被涂成醒目背景色（亮品红 255,0,255）；
+    /// 2) 拼接后的正文中间区域绝不能残留任何品红色圆角背景像素；
+    /// 3) 导出 Pixmap 的四个外顶点必须完全透明（alpha = 0），且总高度精确。
+    #[test]
+    fn rounded_corner_longshot_has_no_bg_trail_and_transparent_corners() {
+        let (w, view_h, total, r) = (120u32, 100u32, 260u32, 12.0f32);
+        let rp = r.ceil() as u32;
+        let page = make_page(w, 0, total, 0);
+        let rounded_view = |scroll: u32| -> Vec<u8> {
+            let mut f = view(&page, w, scroll, view_h);
+            for y in 0..view_h {
+                for x in 0..w {
+                    let dx = if x < rp {
+                        rp as f32 - (x as f32 + 0.5)
+                    } else if x >= w - rp {
+                        (x as f32 + 0.5) - (w - rp) as f32
+                    } else {
+                        0.0
+                    };
+                    let dy = if y < rp {
+                        rp as f32 - (y as f32 + 0.5)
+                    } else if y >= view_h - rp {
+                        (y as f32 + 0.5) - (view_h - rp) as f32
+                    } else {
+                        0.0
+                    };
+                    if dx > 0.0 && dy > 0.0 && dx * dx + dy * dy > r * r {
+                        let o = ((y * w + x) * 4) as usize;
+                        f[o..o + 4].copy_from_slice(&[255, 0, 255, 255]);
+                    }
+                }
+            }
+            f
+        };
+
+        let mut c = Canvas::new(w, params(), 30000).with_corner(r);
+        c.seed(&rounded_view(0));
+        for scroll in [40u32, 80, 120] {
+            assert_eq!(
+                c.push(&rounded_view(scroll), view_h),
+                Step::Appended { offset: 40, rows: 40 }
+            );
+        }
+        assert_eq!(c.height(), 220, "总高度应 = 100 + 3×40");
+        let pm = c.to_pixmap().expect("导出 pixmap");
+        // 中间区域每一行的最左/最右列都不应出现品红背景像素
+        for y in rp..(pm.height() - rp) {
+            for x in [0u32, w - 1] {
+                let px = pm.pixel(x, y).unwrap();
+                assert!(
+                    !(px.red() == 255 && px.green() == 0 && px.blue() == 255),
+                    "正文 ({x},{y}) 残留了圆角背景色"
+                );
+            }
+        }
+        // 四个外顶点必须透明
+        for (x, y) in [(0, 0), (w - 1, 0), (0, pm.height() - 1), (w - 1, pm.height() - 1)] {
+            assert_eq!(pm.pixel(x, y).unwrap().alpha(), 0, "外角 ({x},{y}) 应为透明");
+        }
+    }
+
+    /// 中线/安全区切缝：每帧底部 6px 被半透明暗带污染（模拟底部渐隐/阴影边），
+    /// 向下滚动时上一帧的脏底边必须被下一帧内部的干净像素覆盖掉。
+    #[test]
+    fn interior_seam_cut_replaces_dirty_bottom_edge() {
+        let (w, view_h, total, dirty_h) = (80u32, 100u32, 180u32, 6u32);
+        let page = make_page(w, 0, total, 0);
+        let frame_with_dirty_bottom = |scroll: u32| -> Vec<u8> {
+            let mut f = view(&page, w, scroll, view_h);
+            for y in (view_h - dirty_h)..view_h {
+                for x in 0..w {
+                    let o = ((y * w + x) * 4) as usize;
+                    f[o..o + 4].copy_from_slice(&[255, 0, 255, 255]);
+                }
+            }
+            f
+        };
+        let mut c = Canvas::new(w, params(), 30000);
+        c.seed(&frame_with_dirty_bottom(0));
+        assert_eq!(
+            c.push(&frame_with_dirty_bottom(40), view_h),
+            Step::Appended { offset: 40, rows: 40 }
+        );
+        assert_eq!(c.height(), 140);
+        let pm = c.to_pixmap().expect("导出 pixmap");
+        // 原第 0 帧的脏底边落在 y = 94..100，应已被第 1 帧内部干净像素替换
+        for y in (view_h - dirty_h)..view_h {
+            let px = pm.pixel(w / 2, y).unwrap();
+            assert!(
+                !(px.red() == 255 && px.green() == 0 && px.blue() == 255),
+                "接缝处 y={y} 仍残留上一帧的脏底边"
+            );
+        }
     }
 }

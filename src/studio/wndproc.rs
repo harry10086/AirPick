@@ -162,6 +162,14 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARA
             window::invalidate(hwnd);
             LRESULT(0)
         }
+        // 原生横向滚轮 / 触控板双指左右滑 / 驱动映射的 Shift+滚轮（正值=向右滚，故取反）
+        WM_MOUSEHWHEEL => {
+            let delta = ((wparam.0 >> 16) & 0xFFFF) as i16;
+            let (sx, sy) = screen_to_client_xy(hwnd, lparam);
+            studio.on_wheel(sx, sy, delta.saturating_neg(), false, true);
+            window::invalidate(hwnd);
+            LRESULT(0)
+        }
         WM_SETCURSOR => {
             if (lparam.0 & 0xFFFF) as u32 == HTCLIENT {
                 let mut pt = windows::Win32::Foundation::POINT::default();

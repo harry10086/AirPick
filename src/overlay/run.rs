@@ -134,8 +134,8 @@ pub fn run(
         OverlayResult::Cancelled
     } else if let Some((pm, objects)) = studio_output {
         OverlayResult::Studio(pm, objects)
-    } else if let Some(vp) = viewport {
-        OverlayResult::Viewport(vp)
+    } else if let Some((vp, corner)) = viewport {
+        OverlayResult::Viewport(vp, corner)
     } else {
         OverlayResult::Done
     }

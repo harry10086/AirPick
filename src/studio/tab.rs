@@ -37,7 +37,7 @@ pub struct Tab {
     baked_cache: Option<(u64, Pixmap)>,
     /// 美化前原底图快照 `(applied_rev, base_arc)`：允许连续点击不同色调实时切换背景，不嵌套边框、不污染撤销栈。
     pub beautify_source: Option<(u64, Arc<Pixmap>)>,
-    /// 圆角前原底图快照 `(applied_rev, base_arc)`：允许用 `−`/`+` 或滚轮无损实时调整圆角大小。
+    /// 圆角前原底图快照 `(applied_rev, base_arc)`：允许用 `−`/`+` 无损实时调整圆角大小。
     pub round_source: Option<(u64, Arc<Pixmap>)>,
 }
 

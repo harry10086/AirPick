@@ -11,7 +11,8 @@ mod draw;
 mod hit;
 mod levels;
 
-pub(in crate::overlay) use corner::{apply_round_mask, detect_candidate_corner};
+pub(crate) use corner::apply_round_mask;
+pub(in crate::overlay) use corner::detect_candidate_corner;
 pub(in crate::overlay) use draw::{draw_candidate, shade_candidate};
 
 use windows::Win32::Foundation::POINT;

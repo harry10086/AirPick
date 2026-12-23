@@ -1,6 +1,6 @@
 [package]
 name = "airsnip"
-version = "1.1.6"
+version = "1.1.7"
 edition = "2024"
 description = "AirPick：轻量原生截图、标注与多标签图形编辑工具（Windows，纯 CPU 渲染）"
 license = "GPL-3.0-only"

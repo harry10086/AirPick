@@ -31,6 +31,7 @@ pub(super) const HK_ENTER: i32 = 301;
 pub(super) const HK_ESC: i32 = 302;
 pub(super) const HK_UNDO: i32 = 303;
 pub(super) const HK_SAVE: i32 = 304;
+pub(super) const HK_STUDIO: i32 = 305;
 /// 每拍间隔（毫秒）。
 const TICK_MS: u32 = 90;
 
@@ -41,6 +42,7 @@ fn register_hotkeys(hwnd: HWND) {
         let _ = RegisterHotKey(Some(hwnd), HK_ESC, HOT_KEY_MODIFIERS(0), 0x1B);
         let _ = RegisterHotKey(Some(hwnd), HK_UNDO, MOD_CONTROL, 0x5A);
         let _ = RegisterHotKey(Some(hwnd), HK_SAVE, MOD_CONTROL, 0x53);
+        let _ = RegisterHotKey(Some(hwnd), HK_STUDIO, HOT_KEY_MODIFIERS(0), 0x45);
     }
 }
 
@@ -50,6 +52,7 @@ fn unregister_hotkeys(hwnd: HWND) {
         let _ = UnregisterHotKey(Some(hwnd), HK_ESC);
         let _ = UnregisterHotKey(Some(hwnd), HK_UNDO);
         let _ = UnregisterHotKey(Some(hwnd), HK_SAVE);
+        let _ = UnregisterHotKey(Some(hwnd), HK_STUDIO);
     }
 }
 
@@ -83,6 +86,8 @@ pub(super) struct Win {
     pub(super) done: bool,
     /// 用户通过「另存为」选定的路径（None = 未另存，完成后走自动保存）。
     pub(super) save_as: Option<std::path::PathBuf>,
+    /// 完成后是否直接送入图形编辑器继续编辑（不直接落盘）。
+    pub(super) open_studio: bool,
     /// 保存偏好快照（文件名模板 / 上次格式 / 上次目录）。
     pub(super) save: crate::settings::SavePrefs,
 }
@@ -123,27 +128,31 @@ impl Win {
     }
 }
 
-/// 执行窗口结果：拼接图 + 用户另存为选定的路径。
+/// 执行窗口结果：拼接图 + 用户另存为选定的路径 + 是否送入编辑器。
 pub struct Outcome {
     /// 拼接结果。
     pub pixmap: tiny_skia::Pixmap,
     /// 用户通过「另存为」选定的路径；`None` 时由调用方自动保存到默认目录。
     pub save_as: Option<std::path::PathBuf>,
+    /// true = 送入图形编辑器继续编辑（由调用方打开 Studio）。
+    pub open_studio: bool,
 }
 
 /// 启动长截图执行并阻塞到完成/取消。完成后返回拼接结果；取消返回 None。
+#[allow(clippy::too_many_arguments)]
 pub fn run(
     x: i32,
     y: i32,
     w: u32,
     h: u32,
+    corner: f32,
     hinstance: windows::Win32::Foundation::HINSTANCE,
     max_height: u32,
     palette: &'static Palette,
     ui_scale: crate::settings::UiScale,
     save: crate::settings::SavePrefs,
 ) -> Option<Outcome> {
-    let session = match Session::new(x, y, w, h, max_height) {
+    let session = match Session::new(x, y, w, h, max_height, corner) {
         Ok(s) => s,
         Err(e) => {
             let text = crate::i18n::fill(crate::i18n::LongshotKey::ErrorInit.text(), &[("e", &e)]);
@@ -230,6 +239,7 @@ pub fn run(
             dirty: true,
             done: false,
             save_as: None,
+            open_studio: false,
             save,
         });
         let raw = Box::into_raw(win);
@@ -258,6 +268,7 @@ pub fn run(
             (*raw).session.result().ok().map(|pixmap| Outcome {
                 pixmap,
                 save_as: (*raw).save_as.take(),
+                open_studio: (*raw).open_studio,
             })
         } else {
             None

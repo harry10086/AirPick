@@ -39,7 +39,7 @@ mod run;
 mod selection;
 mod setup;
 pub(crate) mod shape;
-mod snap;
+pub(crate) mod snap;
 pub(crate) mod surface;
 mod text_edit_state;
 mod textinput;
@@ -73,8 +73,8 @@ pub enum OverlayResult {
     Done,
     /// 用户取消。
     Cancelled,
-    /// 长截图视口选取完成：屏幕坐标 (x, y, w, h)。
-    Viewport((i32, i32, u32, u32)),
+    /// 长截图视口选取完成：屏幕坐标 (x, y, w, h) 与圆角半径（物理像素，0 = 直角）。
+    Viewport((i32, i32, u32, u32), f32),
     /// 发送至独立图形编辑器（未烘焙底图 + 已平移到选区局部坐标的矢量标注列表）。
     Studio(Pixmap, Vec<Object>),
 }
@@ -220,8 +220,8 @@ pub struct Overlay {
     /// 主消息窗口句柄（贴图载荷/exel 完成后通知用，PIN-1）。
     pub main_hwnd: HWND,
     pub cancelled: bool,
-    /// 长截图触发（M4）：工具栏按钮 / 长截图键设置屏幕坐标选区，随后覆盖层关闭。
-    pub viewport: Option<(i32, i32, u32, u32)>,
+    /// 长截图触发（M4）：工具栏按钮 / 长截图键设置屏幕坐标选区与圆角半径，随后覆盖层关闭。
+    pub viewport: Option<((i32, i32, u32, u32), f32)>,
     /// 发送到独立图形编辑器的底图与可继续编辑的矢量标注（STUDIO-1）。
     pub studio_output: Option<(Pixmap, Vec<Object>)>,
     /// 上屏用内存 DC（持有 DIB section，BGRA 像素直接写入 dib_bits）。
