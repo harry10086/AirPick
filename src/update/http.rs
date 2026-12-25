@@ -162,14 +162,15 @@ fn status_code(request: *mut c_void) -> Result<u32, String> {
 
 /// 读响应总长度（`Content-Length`）；镜像未给或分块传输时返回 None。
 fn content_length(request: *mut c_void) -> Option<usize> {
-    let mut len = 0u64;
-    let mut size = std::mem::size_of::<u64>() as u32;
+    // WinHTTP 的 WINHTTP_QUERY_FLAG_NUMBER 固定写入 32 位 DWORD（4 字节）
+    let mut len = 0u32;
+    let mut size = std::mem::size_of::<u32>() as u32;
     let ok = unsafe {
         WinHttpQueryHeaders(
             request,
             WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER,
             PCWSTR::null(),
-            Some(&mut len as *mut u64 as *mut c_void),
+            Some(&mut len as *mut u32 as *mut c_void),
             &mut size,
             std::ptr::null_mut(),
         )

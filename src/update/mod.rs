@@ -56,6 +56,7 @@ pub fn download_and_install(u: &Update) -> Result<(), String> {
         version: version.clone(),
         percent: 0,
     });
+    notify::wake_ui();
     // 下载在当前线程（后台线程）完成：进度通过 `state` 回传界面
     let result = install::download(&u.version, &u.manifest.url, &u.manifest.sha256);
     let new_exe = match result {
@@ -68,6 +69,7 @@ pub fn download_and_install(u: &Update) -> Result<(), String> {
     state::set(state::Phase::Installing {
         version: version.clone(),
     });
+    notify::wake_ui();
     let target = match install::current_exe() {
         Ok(t) => t,
         Err(e) => {

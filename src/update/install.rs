@@ -41,19 +41,28 @@ pub fn download(version: &Version, url: &str, expect_sha256: &str) -> Result<Pat
     Err(errors.pop().unwrap_or_else(|| "没有可用的下载线路".into()))
 }
 
+/// 判断是否需要向界面上报当前下载进度：首次收到字节、每跨越 5% 档位、或到达 100% 时上报。
+fn should_report_progress(last_reported: Option<u8>, percent: u8) -> bool {
+    let p = percent.min(100);
+    match last_reported {
+        None => true,
+        Some(prev) => (p == 100 && prev < 100) || (p / 5 > prev / 5),
+    }
+}
+
 /// 单个地址：流式写入 + 增量摘要 + 进度回调。校验和一致才算成功。
 fn fetch_to_file(url: &str, path: &Path, expect: &str, version: &str) -> Result<(), String> {
     let mut file = std::fs::File::create(path).map_err(|e| format!("创建临时文件失败：{e}"))?;
     let mut hasher = Sha256::new();
-    let mut last_percent = u8::MAX;
+    let mut last_reported: Option<u8> = None;
     let result = http::get(url, |chunk, received, total| {
         file.write_all(chunk).map_err(|e| format!("写入安装包失败：{e}"))?;
         hasher.update(chunk);
-        // 进度按 5% 粒度上报，避免每个 64KB 块都锁一次全局状态
+        // 进度按 5% 粒度上报（并在首次收到数据与到达 100% 时必定刷新），避免每个 64KB 块都锁一次全局状态
         if let Some(total) = total.filter(|t| *t > 0) {
             let percent = ((received as u64 * 100) / total as u64).min(100) as u8;
-            if percent / 5 > last_percent / 5 {
-                last_percent = percent;
+            if should_report_progress(last_reported, percent) {
+                last_reported = Some(percent);
                 state::set(Phase::Downloading {
                     version: version.to_string(),
                     percent,
@@ -156,5 +165,18 @@ mod tests {
         assert!(digests_match(&format!(" {a}\r\n"), a), "首尾空白不应影响");
         assert!(!digests_match(a, "abcdef0123456780"), "内容不同必须失败");
         assert!(!digests_match("", a), "空摘要必须失败");
+    }
+
+    /// 回归：早先 `last_percent` 初始为 `u8::MAX(255)`，导致 `percent / 5 > 51` 恒假、进度永远停在 0%。
+    #[test]
+    fn progress_reports_first_steps_and_completion() {
+        assert!(should_report_progress(None, 0));
+        assert!(should_report_progress(None, 3));
+        assert!(!should_report_progress(Some(3), 4));
+        assert!(should_report_progress(Some(3), 5));
+        assert!(!should_report_progress(Some(5), 9));
+        assert!(should_report_progress(Some(5), 10));
+        assert!(should_report_progress(Some(95), 100));
+        assert!(!should_report_progress(Some(100), 100));
     }
 }
